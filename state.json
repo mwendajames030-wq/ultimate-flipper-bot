@@ -1,16 +1,16 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-05T18:03:49+00:00",
+  "updated_at": "2026-12-05T18:08:49+00:00",
   "mode": "live",
   "account": {
     "login": "****1373",
     "server": "FxPro-MT5 Demo",
     "balance": 775.45,
-    "equity": 769.51,
+    "equity": 763.09,
     "margin": 0.13,
-    "margin_free": 769.38,
-    "margin_level": 591930.77,
-    "profit": -5.94,
+    "margin_free": 762.96,
+    "margin_level": 586992.31,
+    "profit": -12.36,
     "currency": "USD",
     "leverage": 10000,
     "company": "FxPro Markets Ltd.",
@@ -34,7 +34,7 @@
       "avg_entry": 44087.96667,
       "last_entry": 44293.9,
       "tp": 43867.97,
-      "profit": -5.94,
+      "profit": -12.36,
       "opened_at": 1796498523,
       "positions": [
         {
@@ -43,10 +43,10 @@
           "side": "SELL",
           "volume": 0.01,
           "price_open": 43676.1,
-          "price_current": 44286.08,
+          "price_current": 44499.74,
           "sl": 0.0,
           "tp": 43867.97,
-          "profit": -6.1,
+          "profit": -8.24,
           "swap": 0.0,
           "magic": 20261205,
           "comment": "FLIP-L1",
@@ -58,10 +58,10 @@
           "side": "SELL",
           "volume": 0.02,
           "price_open": 44293.9,
-          "price_current": 44286.08,
+          "price_current": 44499.74,
           "sl": 0.0,
           "tp": 43867.97,
-          "profit": 0.16,
+          "profit": -4.12,
           "swap": 0.0,
           "magic": 20261205,
           "comment": "FLIP-L2",
@@ -72,9 +72,9 @@
   ],
   "symbols": {
     "BITCOIN": {
-      "price": 44286.08,
-      "bid": 44286.08,
-      "ask": 44286.08,
+      "price": 44499.74,
+      "bid": 44499.74,
+      "ask": 44499.74,
       "spread": 0.0,
       "spread_points": 0.0,
       "rsi": 67.89,
@@ -95,7 +95,7 @@
         "avg_entry": 44087.96667,
         "last_entry": 44293.9,
         "tp": 43867.97,
-        "profit": -5.94,
+        "profit": -12.36,
         "opened_at": 1796498523,
         "positions": [
           {
@@ -104,10 +104,10 @@
             "side": "SELL",
             "volume": 0.01,
             "price_open": 43676.1,
-            "price_current": 44286.08,
+            "price_current": 44499.74,
             "sl": 0.0,
             "tp": 43867.97,
-            "profit": -6.1,
+            "profit": -8.24,
             "swap": 0.0,
             "magic": 20261205,
             "comment": "FLIP-L1",
@@ -119,10 +119,10 @@
             "side": "SELL",
             "volume": 0.02,
             "price_open": 44293.9,
-            "price_current": 44286.08,
+            "price_current": 44499.74,
             "sl": 0.0,
             "tp": 43867.97,
-            "profit": 0.16,
+            "profit": -4.12,
             "swap": 0.0,
             "magic": 20261205,
             "comment": "FLIP-L2",
@@ -967,9 +967,9 @@
         {
           "time": 1796500800,
           "open": 44396.13,
-          "high": 44411.88,
-          "low": 44229.84,
-          "close": 44286.08
+          "high": 44643.92,
+          "low": 44181.18,
+          "close": 44499.74
         }
       ]
     }
@@ -1632,6 +1632,86 @@
       "direction": "SELL",
       "levels": 2,
       "tp": 43867.97
+    },
+    {
+      "time": "2026-12-05T18:04:19+00:00",
+      "action": "hold",
+      "symbol": "BITCOIN",
+      "direction": "SELL",
+      "levels": 2,
+      "tp": 43867.97
+    },
+    {
+      "time": "2026-12-05T18:04:49+00:00",
+      "action": "hold",
+      "symbol": "BITCOIN",
+      "direction": "SELL",
+      "levels": 2,
+      "tp": 43867.97
+    },
+    {
+      "time": "2026-12-05T18:05:19+00:00",
+      "action": "hold",
+      "symbol": "BITCOIN",
+      "direction": "SELL",
+      "levels": 2,
+      "tp": 43867.97
+    },
+    {
+      "time": "2026-12-05T18:05:49+00:00",
+      "action": "hold",
+      "symbol": "BITCOIN",
+      "direction": "SELL",
+      "levels": 2,
+      "tp": 43867.97
+    },
+    {
+      "time": "2026-12-05T18:06:19+00:00",
+      "action": "hold",
+      "symbol": "BITCOIN",
+      "direction": "SELL",
+      "levels": 2,
+      "tp": 43867.97
+    },
+    {
+      "time": "2026-12-05T18:06:49+00:00",
+      "action": "hold",
+      "symbol": "BITCOIN",
+      "direction": "SELL",
+      "levels": 2,
+      "tp": 43867.97
+    },
+    {
+      "time": "2026-12-05T18:07:19+00:00",
+      "action": "hold",
+      "symbol": "BITCOIN",
+      "direction": "SELL",
+      "levels": 2,
+      "tp": 43867.97
+    },
+    {
+      "time": "2026-12-05T18:07:49+00:00",
+      "action": "hold",
+      "symbol": "BITCOIN",
+      "direction": "SELL",
+      "levels": 2,
+      "tp": 43867.97
+    },
+    {
+      "time": "2026-12-05T18:08:19+00:00",
+      "action": "hold",
+      "symbol": "BITCOIN",
+      "direction": "SELL",
+      "levels": 2,
+      "tp": 43867.97
+    },
+    {
+      "time": "2026-12-05T18:08:49+00:00",
+      "action": "hold",
+      "symbol": "BITCOIN",
+      "direction": "SELL",
+      "levels": 2,
+      "tp": 43867.97
     }
   ],
   "history": [
@@ -2132,6 +2212,66 @@
       "equity": 769.51,
       "balance": 775.45,
       "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T18:04:19+00:00",
+      "equity": 771.43,
+      "balance": 775.45,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T18:04:49+00:00",
+      "equity": 772.06,
+      "balance": 775.45,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T18:05:19+00:00",
+      "equity": 769.21,
+      "balance": 775.45,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T18:05:49+00:00",
+      "equity": 766.83,
+      "balance": 775.45,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T18:06:19+00:00",
+      "equity": 765.22,
+      "balance": 775.45,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T18:06:49+00:00",
+      "equity": 763.95,
+      "balance": 775.45,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T18:07:19+00:00",
+      "equity": 762.03,
+      "balance": 775.45,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T18:07:49+00:00",
+      "equity": 759.07,
+      "balance": 775.45,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T18:08:19+00:00",
+      "equity": 763.39,
+      "balance": 775.45,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T18:08:49+00:00",
+      "equity": 763.09,
+      "balance": 775.45,
+      "drawdown_pct": 0.0
     }
   ],
   "last_run": {
@@ -2139,8 +2279,8 @@
     "kind": "trade",
     "error": null,
     "errors": [],
-    "started_at": "2026-12-05T18:03:49+00:00",
-    "finished_at": "2026-12-05T18:03:49+00:00",
+    "started_at": "2026-12-05T18:08:49+00:00",
+    "finished_at": "2026-12-05T18:08:49+00:00",
     "duration_ms": 0,
     "actions": 1
   },
