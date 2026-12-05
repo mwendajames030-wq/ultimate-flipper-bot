@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-05T14:08:17+00:00",
+  "updated_at": "2026-12-05T14:15:30+00:00",
   "mode": "live",
   "account": {
     "login": "****1373",
@@ -50,6 +50,12 @@
       "action": "check",
       "ok": true,
       "error": null
+    },
+    {
+      "time": "2026-12-05T14:15:30+00:00",
+      "action": "check",
+      "ok": true,
+      "error": null
     }
   ],
   "history": [
@@ -58,33 +64,29 @@
       "equity": 430.28,
       "balance": 430.28,
       "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T14:15:30+00:00",
+      "equity": 430.28,
+      "balance": 430.28,
+      "drawdown_pct": 0.0
     }
   ],
   "last_run": {
-    "status": "warning",
+    "status": "ok",
     "kind": "check",
     "error": null,
-    "errors": [
-      {
-        "symbol": "BTCUSD",
-        "error": "copy_rates_from_pos(BTCUSD) failed: (-1, 'Terminal: Call failed')"
-      }
-    ],
-    "started_at": "2026-12-05T14:08:17+00:00",
-    "finished_at": "2026-12-05T14:08:17+00:00",
-    "duration_ms": 16,
+    "errors": [],
+    "started_at": "2026-12-05T14:15:30+00:00",
+    "finished_at": "2026-12-05T14:15:30+00:00",
+    "duration_ms": 109,
     "actions": 0
   },
   "check": {
-    "status": "warning",
+    "status": "ok",
     "error": null,
-    "errors": [
-      {
-        "symbol": "BTCUSD",
-        "error": "copy_rates_from_pos(BTCUSD) failed: (-1, 'Terminal: Call failed')"
-      }
-    ],
-    "checked_at": "2026-12-05T14:08:17+00:00",
+    "errors": [],
+    "checked_at": "2026-12-05T14:15:30+00:00",
     "account": {
       "login": "****1373",
       "server": "FxPro-MT5 Demo",
@@ -108,8 +110,38 @@
       "data_path": "C:\\Users\\runneradmin\\AppData\\Roaming\\MetaQuotes\\Terminal\\5A08E185CE336B177334803F286A1E5F"
     },
     "symbols": {
-      "BTCUSD": {
-        "error": "copy_rates_from_pos(BTCUSD) failed: (-1, 'Terminal: Call failed')"
+      "BITCOIN": {
+        "signal": {
+          "direction": null,
+          "rsi": 55.68,
+          "atr": 881.40628,
+          "price": 43043.07,
+          "reason": "RSI 55.68 inside neutral band",
+          "candle_count": 399
+        },
+        "tick": {
+          "bid": 43036.55,
+          "ask": 43036.55,
+          "spread": 0.0,
+          "spread_points": 0.0
+        },
+        "symbol": {
+          "name": "BITCOIN",
+          "point": 0.01,
+          "digits": 2,
+          "volume_min": 0.01,
+          "volume_max": 500.0,
+          "volume_step": 0.01,
+          "trade_tick_value": 0.01,
+          "trade_tick_size": 0.01,
+          "contract_size": 1.0,
+          "spread": 0,
+          "margin_initial": 0.0,
+          "currency_profit": "USD"
+        },
+        "candles": 400,
+        "basket": null,
+        "basket_tp": null
       }
     },
     "dry_run": true
