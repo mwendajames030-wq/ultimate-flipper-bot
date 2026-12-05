@@ -1,75 +1,139 @@
-"""Periodically commit state.json while the continuous bot is running.
+"""Publish state.json while the continuous bot is running.
 
-GitHub Actions only exposes the workspace to the dashboard through the
-repository, so a long-running job must push snapshots instead of waiting for
-the final cleanup step.  This process is intentionally best-effort: a failed
-push is retried on the next interval and never stops the trading loop.
+The dashboard reads the repository copy of ``state.json``.  A long-running
+GitHub Actions job would otherwise leave that copy stale for hours.  This
+process updates the file through the GitHub Contents API, which always writes
+against the current remote SHA and therefore cannot get stuck in a rebase
+conflict with another workflow's state commit.
 """
 
 from __future__ import annotations
 
+import argparse
+import base64
 import os
-import subprocess
 import sys
 import time
 
+import requests
 
-def _run(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        args,
-        cwd=os.environ.get("GITHUB_WORKSPACE") or os.getcwd(),
-        text=True,
-        capture_output=True,
-    )
+API_URL = "https://api.github.com"
+API_VERSION = "2022-11-28"
 
 
 def _log(message: str) -> None:
     print(f"state-sync: {message}", flush=True)
 
 
-def main() -> int:
-    root = os.environ.get("GITHUB_WORKSPACE") or os.getcwd()
-    branch = os.environ.get("GITHUB_REF_NAME") or "main"
-    interval = max(60, int(os.environ.get("STATE_SYNC_INTERVAL", "300")))
-    os.chdir(root)
-    _run("git", "config", "user.name", "flipper-bot")
-    _run("git", "config", "user.email", "flipper-bot@users.noreply.github.com")
-    _log(f"started root={root} branch={branch} interval={interval}s")
+def _token() -> str:
+    return os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
 
+
+def _headers(token: str) -> dict[str, str]:
+    return {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": API_VERSION,
+    }
+
+
+def _read_state(path: str) -> bytes | None:
+    try:
+        with open(path, "rb") as handle:
+            return handle.read()
+    except FileNotFoundError:
+        return None
+
+
+def publish_once(session: requests.Session) -> bool:
+    repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    branch = os.environ.get("GITHUB_REF_NAME", "main").strip() or "main"
+    token = _token()
+    if not repo or not token:
+        _log("GITHUB_REPOSITORY or token is missing")
+        return False
+
+    content = _read_state(os.environ.get("STATE_FILE", "state.json"))
+    if content is None:
+        _log("state.json is not available yet")
+        return False
+
+    headers = _headers(token)
+    url = f"{API_URL}/repos/{repo}/contents/state.json"
+
+    for attempt in range(1, 4):
+        response = session.get(
+            url,
+            headers=headers,
+            params={"ref": branch},
+            timeout=30,
+        )
+        if response.status_code == 404:
+            sha = None
+        elif response.ok:
+            remote = response.json()
+            sha = remote.get("sha")
+            remote_content = remote.get("content")
+            if remote_content:
+                try:
+                    if base64.b64decode(remote_content) == content:
+                        _log("state unchanged")
+                        return True
+                except Exception:
+                    pass
+        else:
+            _log(
+                f"read attempt {attempt} failed: "
+                f"{response.status_code} {response.text[:160]}"
+            )
+            time.sleep(5)
+            continue
+
+        body: dict[str, object] = {
+            "message": "chore: live state sync [skip ci]",
+            "content": base64.b64encode(content).decode("ascii"),
+            "branch": branch,
+        }
+        if sha:
+            body["sha"] = sha
+
+        response = session.put(
+            url,
+            headers=headers,
+            json=body,
+            timeout=30,
+        )
+        if response.ok:
+            _log("state pushed")
+            return True
+
+        _log(
+            f"push attempt {attempt} failed: "
+            f"{response.status_code} {response.text[:160]}"
+        )
+        time.sleep(5)
+
+    return False
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--once",
+        action="store_true",
+        help="publish one snapshot and exit",
+    )
+    args = parser.parse_args(argv)
+
+    session = requests.Session()
+    if args.once:
+        return 0 if publish_once(session) else 1
+
+    interval = max(60, int(os.environ.get("STATE_SYNC_INTERVAL", "300")))
+    _log(f"started repo={os.environ.get('GITHUB_REPOSITORY')} interval={interval}s")
     while True:
         time.sleep(interval)
-        _run("git", "add", "state.json")
-        if _run("git", "diff", "--cached", "--quiet").returncode == 0:
-            continue
-
-        commit = _run(
-            "git", "commit", "-m", "chore: live state sync [skip ci]"
-        )
-        if commit.returncode != 0:
-            _log(f"commit skipped: {commit.stderr.strip()[:160]}")
-            continue
-
-        pushed = False
-        for attempt in range(1, 4):
-            push = _run("git", "push", "origin", f"HEAD:{branch}")
-            if push.returncode == 0:
-                pushed = True
-                break
-            _log(f"push attempt {attempt} failed: {push.stderr.strip()[:160]}")
-            pull = _run(
-                "git", "pull", "--rebase", "--autostash", "origin", branch
-            )
-            if pull.returncode != 0:
-                _run("git", "rebase", "--abort")
-                _log(f"pull/rebase failed: {pull.stderr.strip()[:160]}")
-            time.sleep(5)
-
-        if pushed:
-            _log("state pushed")
-        else:
-            _log("state push deferred to next interval")
-
-    return 0
+        publish_once(session)
 
 
 if __name__ == "__main__":

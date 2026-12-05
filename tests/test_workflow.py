@@ -106,10 +106,8 @@ class WorkflowTests(unittest.TestCase):
     def test_persists_state(self):
         step = self._step("Persist state")
         self.assertEqual(step["if"], "always()")
-        script = step["run"]
-        self.assertIn("git add state.json", script)
-        self.assertIn("git push", script)
-        self.assertIn("git pull --rebase", script)
+        self.assertIn("scripts/state_sync.py --once", step["run"])
+        self.assertEqual(step["env"]["GH_TOKEN"], "${{ secrets.GITHUB_TOKEN }}")
 
     def test_uploads_artifacts(self):
         step = self._step("Upload state and logs")
