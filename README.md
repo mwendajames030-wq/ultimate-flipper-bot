@@ -3,7 +3,7 @@
 Native MetaTrader 5 bot with a Martingale basket engine, a GitHub Actions
 execution path, and a password-protected Streamlit control room.
 
-- **Entry:** M15 RSI(7). Oversold buys, overbought sells, closed bars by default.
+- **Entry:** M15 RSI(7). Always-in mean reversion by default; optional 30/70 signal mode.
 - **Basket:** same-direction grid adds, 1.6x the last lot, ATR-spaced.
 - **Exit:** one take profit for the whole basket, computed from the weighted
   average entry so a small retracement closes every position in profit.
@@ -83,9 +83,13 @@ ultimate-flipper-bot/
 
 - Timeframe: `M15`
 - RSI period: `7`
-- RSI < 30 -> **BUY**
-- RSI > 70 -> **SELL**
-- Otherwise flat / hold
+- `ENTRY_MODE=signal`: RSI < 30 -> **BUY**, RSI > 70 -> **SELL**, otherwise hold
+- `ENTRY_MODE=always`: RSI <= 50 -> **BUY**, RSI > 50 -> **SELL**
+
+The workflow defaults to `ENTRY_MODE=always`. That keeps one basket active per
+symbol: when a basket closes at TP, the next 30-second scan re-enters in the
+mean-reversion direction. Set the repository variable `ENTRY_MODE=signal` to
+return to the original 30/70 trigger.
 
 By default the signal uses the last **closed** M15 bar. MT5 returns the
 still-forming bar as the newest element; using it makes the signal repaint
@@ -255,6 +259,7 @@ workflow.
 | `DRY_RUN` | `false` | `true` keeps scheduled runs order-free |
 | `SYMBOLS` | `BITCOIN` | comma-separated symbols |
 | `TIMEFRAME` | `M15` | entry timeframe |
+| `ENTRY_MODE` | `always` | `always` keeps a basket active; `signal` uses 30/70 |
 | `BASE_LOT` | `0.01` | first level |
 | `MARTINGALE_MULT` | `1.6` | grid multiplier |
 | `MAX_LEVELS` | `6` | maximum basket levels |

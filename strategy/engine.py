@@ -66,7 +66,10 @@ class FlipperStrategy:
                 candle_count=len(series),
             )
 
-        if rsi < self.settings.rsi_oversold:
+        if self.settings.entry_mode == "always":
+            direction = "BUY" if rsi <= 50.0 else "SELL"
+            reason = f"always-in mode: RSI {rsi:.2f} -> {direction}"
+        elif rsi < self.settings.rsi_oversold:
             direction = "BUY"
             reason = f"RSI {rsi:.2f} below {self.settings.rsi_oversold:.0f}"
         elif rsi > self.settings.rsi_overbought:

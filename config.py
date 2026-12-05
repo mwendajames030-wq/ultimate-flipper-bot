@@ -69,6 +69,7 @@ class Settings:
     rsi_period: int = 7
     rsi_oversold: float = 30.0
     rsi_overbought: float = 70.0
+    entry_mode: str = "signal"
     atr_period: int = 14
     use_closed_candles: bool = True
 
@@ -116,6 +117,7 @@ class Settings:
             rsi_period=_env_int("RSI_PERIOD", 7),
             rsi_oversold=_env_float("RSI_OVERSOLD", 30.0),
             rsi_overbought=_env_float("RSI_OVERBOUGHT", 70.0),
+            entry_mode=_env("ENTRY_MODE", "signal").lower(),
             atr_period=_env_int("ATR_PERIOD", 14),
             use_closed_candles=_env_bool("SIGNAL_ON_CLOSED_CANDLES", True),
             base_lot=_env_float("BASE_LOT", 0.01),
@@ -165,6 +167,8 @@ class Settings:
             errors.append("RSI_OVERSOLD must be between 0 and 50")
         if not 50 < self.rsi_overbought < 100:
             errors.append("RSI_OVERBOUGHT must be between 50 and 100")
+        if self.entry_mode not in {"signal", "always"}:
+            errors.append("ENTRY_MODE must be 'signal' or 'always'")
         if self.atr_period < 2:
             errors.append("ATR_PERIOD must be at least 2")
         if self.base_lot <= 0:

@@ -75,6 +75,20 @@ class IndicatorTests(unittest.TestCase):
         signal = strategy.evaluate(candles_from_closes(closes))
         self.assertIsNone(signal.direction)
 
+    def test_strategy_always_mode_enters_neutral(self):
+        settings = Settings(rsi_period=7, atr_period=14, entry_mode="always")
+        strategy = FlipperStrategy(settings)
+        closes = [100.0 + (1.0 if i % 2 else -1.0) for i in range(40)]
+        signal = strategy.evaluate(candles_from_closes(closes))
+        self.assertIsNotNone(signal.direction)
+        self.assertIn("always-in mode", signal.reason)
+
+    def test_strategy_always_mode_fades_overbought(self):
+        settings = Settings(rsi_period=7, atr_period=14, entry_mode="always")
+        strategy = FlipperStrategy(settings)
+        signal = strategy.evaluate(candles_from_closes([100.0 + i for i in range(40)]))
+        self.assertEqual(signal.direction, "SELL")
+
     def test_strategy_short_history(self):
         settings = Settings(rsi_period=7, atr_period=14)
         strategy = FlipperStrategy(settings)
