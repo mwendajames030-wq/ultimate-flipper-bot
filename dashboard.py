@@ -12,7 +12,8 @@ import base64
 import html
 import os
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pathlib import Path
 from string import Template
 from textwrap import dedent
@@ -483,6 +484,24 @@ def parse_time(value: Any) -> datetime | None:
     return moment.astimezone(timezone.utc)
 
 
+try:
+    NAIROBI = ZoneInfo("Africa/Nairobi")
+except ZoneInfoNotFoundError:  # pragma: no cover - tzdata fallback
+    NAIROBI = timezone(timedelta(hours=3), name="EAT")
+
+
+def to_nairobi(value: Any) -> datetime | None:
+    moment = parse_time(value)
+    return moment.astimezone(NAIROBI) if moment else None
+
+
+def format_time(value: Any) -> str:
+    moment = to_nairobi(value)
+    if moment is None:
+        return str(value) if value else "never"
+    return moment.strftime("%Y-%m-%d %H:%M:%S EAT")
+
+
 def age_minutes(value: Any) -> float | None:
     moment = parse_time(value)
     if moment is None:
@@ -815,7 +834,7 @@ if st.sidebar.button("Refresh state", use_container_width=True):
     st.rerun()
 
 st.sidebar.markdown(
-    f'<div class="small-mono">State updated: {esc(state.get("updated_at") or "never")}</div>',
+    f'<div class="small-mono">State updated: {esc(format_time(state.get("updated_at")))}</div>',
     unsafe_allow_html=True,
 )
 if runs:
@@ -1198,7 +1217,7 @@ else:
 if history:
     points = [item for item in history if item.get("equity") is not None]
     if points:
-        times = [parse_time(item.get("time")) for item in points]
+        times = [to_nairobi(item.get("time")) for item in points]
         equities = [float(item.get("equity") or 0) for item in points]
         balances = [float(item.get("balance") or 0) for item in points]
         fig = go.Figure()
@@ -1258,7 +1277,9 @@ else:
 
     if chart:
         times = [
-            datetime.fromtimestamp(int(candle["time"]), tz=timezone.utc)
+            datetime.fromtimestamp(int(candle["time"]), tz=timezone.utc).astimezone(
+                NAIROBI
+            )
             for candle in chart
             if candle.get("time")
         ]
@@ -1432,7 +1453,7 @@ else:
     for action in reversed(actions[-30:]):
         rows.append(
             {
-                "Time": action.get("time"),
+                "Time": format_time(action.get("time")),
                 "Action": action.get("action"),
                 "Symbol": action.get("symbol"),
                 "Side": action.get("side"),
@@ -1461,7 +1482,7 @@ else:
     for run in runs[:10]:
         rows.append(
             {
-                "Created": run.get("created_at"),
+                "Created": format_time(run.get("created_at")),
                 "Event": run.get("event"),
                 "Status": run.get("status"),
                 "Conclusion": run.get("conclusion"),
