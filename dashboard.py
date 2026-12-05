@@ -856,7 +856,7 @@ with st.sidebar.form("dispatch_form", clear_on_submit=False):
 
     symbols_input = st.text_input(
         "Symbols",
-        value=",".join(config.get("symbols") or ["BTCUSD"]),
+        value=",".join(config.get("symbols") or ["BITCOIN"]),
     )
     dry_run = st.toggle("Dry run", value=True)
     action_columns = st.columns(2)
@@ -875,7 +875,7 @@ st.sidebar.caption(
 if submitted or verify:
     action = "check" if verify else "trade"
     inputs: dict[str, str] = {
-        "symbols": symbols_input.strip() or "BTCUSD",
+        "symbols": symbols_input.strip() or "BITCOIN",
         "dry_run": "true" if (dry_run or verify) else "false",
         "action": action,
     }
@@ -937,7 +937,7 @@ if contacts_html:
 st.sidebar.divider()
 st.sidebar.markdown('<div class="eyebrow">Config</div>', unsafe_allow_html=True)
 st.sidebar.caption(
-    f"Symbols: {', '.join(config.get('symbols') or ['BTCUSD'])}  \n"
+    f"Symbols: {', '.join(config.get('symbols') or ['BITCOIN'])}  \n"
     f"Timeframe: {config.get('timeframe', 'M15')}  \n"
     f"Base lot: {config.get('base_lot', '-')}  \n"
     f"Max levels: {config.get('max_levels', '-')}  \n"

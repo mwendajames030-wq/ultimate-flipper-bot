@@ -62,7 +62,7 @@ class Settings:
     mt5_timeout_ms: int = 60_000
     mt5_connect_retries: int = 3
 
-    symbols: tuple[str, ...] = ("BTCUSD",)
+    symbols: tuple[str, ...] = ("BITCOIN",)
     timeframe: str = "M15"
     history_candles: int = 400
 
@@ -110,7 +110,7 @@ class Settings:
             mt5_portable=_env_bool("MT5_PORTABLE", False),
             mt5_timeout_ms=_env_int("MT5_TIMEOUT_MS", 60_000),
             mt5_connect_retries=_env_int("MT5_CONNECT_RETRIES", 3),
-            symbols=_env_symbols("SYMBOLS", "BTCUSD"),
+            symbols=_env_symbols("SYMBOLS", "BITCOIN"),
             timeframe=_env("TIMEFRAME", "M15").upper(),
             history_candles=_env_int("HISTORY_CANDLES", 400),
             rsi_period=_env_int("RSI_PERIOD", 7),

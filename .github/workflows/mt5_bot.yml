@@ -24,7 +24,7 @@ on:
       symbols:
         description: "Comma-separated symbols"
         required: false
-        default: "BTCUSD"
+        default: "BITCOIN"
         type: string
       dry_run:
         description: "Dry run (no orders)"
@@ -66,7 +66,7 @@ jobs:
       LOG_LEVEL: "INFO"
       ACTION: ${{ inputs.action || 'trade' }}
       DRY_RUN: ${{ inputs.dry_run || vars.DRY_RUN || 'false' }}
-      SYMBOLS: ${{ inputs.symbols || vars.SYMBOLS || 'BTCUSD' }}
+      SYMBOLS: ${{ inputs.symbols || vars.SYMBOLS || 'BITCOIN' }}
       TIMEFRAME: ${{ vars.TIMEFRAME || 'M15' }}
       BASE_LOT: ${{ vars.BASE_LOT || '0.01' }}
       MARTINGALE_MULT: ${{ vars.MARTINGALE_MULT || '1.6' }}
