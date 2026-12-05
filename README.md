@@ -1,0 +1,622 @@
+# Ultimate Flipper
+
+Native MetaTrader 5 bot with a Martingale basket engine, a GitHub Actions
+execution path, and a password-protected Streamlit control room.
+
+- **Entry:** M15 RSI(7). Oversold buys, overbought sells, closed bars by default.
+- **Basket:** same-direction grid adds, 1.6x the last lot, ATR-spaced.
+- **Exit:** one take profit for the whole basket, computed from the weighted
+  average entry so a small retracement closes every position in profit.
+- **Risk:** 30% daily drawdown circuit breaker closes everything and halts
+  trading until the next UTC day.
+- **Control:** dashboard reads `state.json`, shows equity, baskets, positions,
+  BTCUSD candles and RSI, and dispatches the workflow with credentials or
+  repository secrets.
+- **Local proof:** deterministic simulator and 65 unit tests, no Windows needed.
+
+---
+
+## Architecture
+
+```
+Streamlit dashboard (dashboard.py)
+  |  GitHub REST: workflow_dispatch + contents/state.json + actions/runs
+  v
+GitHub Actions (mt5_bot.yml)  --  windows-latest, every 15 minutes
+  |  installs MT5, writes startup config, launches terminal
+  v
+main.py --once
+  |  MetaTrader5 Python API
+  v
+MT5 terminal  ->  broker
+  |
+  v
+state.json  -- committed back by the workflow  -->  dashboard
+```
+
+The bot is stateless between runs. Live MT5 positions are the source of truth;
+`state.json` is a reporting and control artifact, not a position database.
+
+---
+
+## Repository layout
+
+```
+ultimate-flipper-bot/
+├── .github/workflows/
+│   ├── mt5_bot.yml          # scheduled + manual trading workflow
+│   └── tests.yml            # Linux unit tests
+├── .streamlit/
+│   ├── config.toml          # dark theme
+│   └── secrets.toml.example # auth + GitHub template
+├── core/
+│   ├── basket_manager.py    # grid, sizing, basket TP
+│   ├── github_api.py        # dispatch, state, runs
+│   ├── indicators.py        # Wilder RSI and ATR
+│   ├── models.py            # MT5 data models
+│   ├── mt5_client.py        # native Windows client
+│   ├── risk_manager.py      # daily drawdown breaker
+│   ├── simulator.py         # deterministic fake broker
+│   └── state_store.py       # atomic JSON state
+├── scripts/generate_auth.py # bcrypt master password + cookie key
+├── strategy/engine.py       # RSI signal
+├── tests/                   # 65 tests
+├── config.py                # environment settings
+├── dashboard.py             # Streamlit control room
+├── main.py                  # --once / --check / --simulate / loop
+├── requirements-bot.txt     # Windows bot runtime (MetaTrader5)
+├── requirements.txt         # dashboard runtime (Linux-safe)
+├── requirements-test.txt    # Linux test runtime
+└── state.json               # committed by the workflow
+```
+
+---
+
+## Strategy math
+
+### Entry
+
+- Timeframe: `M15`
+- RSI period: `7`
+- RSI < 30 -> **BUY**
+- RSI > 70 -> **SELL**
+- Otherwise flat / hold
+
+By default the signal uses the last **closed** M15 bar. MT5 returns the
+still-forming bar as the newest element; using it makes the signal repaint
+inside the candle. Set `SIGNAL_ON_CLOSED_CANDLES=false` if you want the live
+bar.
+
+### Grid
+
+If a basket is open and price moves against it by the grid step:
+
+```
+grid_step = max(GRID_STEP_ATR * ATR, GRID_STEP_MIN_POINTS * point)
+```
+
+A new same-direction position opens at:
+
+```
+next_lot = round_up(last_lot * MARTINGALE_MULT, volume_step)
+```
+
+`round_up` matters. With a 0.01 lot step and a 1.6 multiplier, flooring
+`1.6 x 0.01` would keep the lot at 0.01 forever. The default sequence is:
+
+```
+0.01 -> 0.02 -> 0.04 -> 0.07 -> 0.12 -> 0.20
+```
+
+Total volume at six levels: `0.46` lots. The default
+`MAX_TOTAL_VOLUME=0.5` allows the full ladder. A larger base lot can hit the
+volume cap before six levels.
+
+Guards on every add:
+
+- `MAX_LEVELS` (default 6)
+- `MAX_TOTAL_VOLUME` (default 0.5 lots)
+- free margin must cover the new position plus `FREE_MARGIN_BUFFER`
+- optional `MAX_SPREAD_POINTS` filter (0 disables it)
+
+### Basket take profit
+
+```
+avg_entry = sum(price_open * volume) / sum(volume)
+buffer    = max(
+    BASKET_TP_ATR * ATR,
+    BASKET_TP_MIN_POINTS * point,
+    spread * BASKET_TP_SPREAD_MULT
+)
+TP = avg_entry + buffer   # BUY
+TP = avg_entry - buffer   # SELL
+```
+
+Every position in the basket is modified to the same TP. After a new grid
+level fills, the average moves, so the bot rebuilds the basket from live
+positions and updates every TP again. The spread buffer is there because a BUY
+opens at ask and closes at bid; without it a "one point" TP can be a loss.
+
+`TP_UPDATE_TOLERANCE_POINTS` (default 20) prevents rewriting every TP on every
+run for tiny ATR drift.
+
+### Circuit breaker
+
+- Anchor: equity at the start of the current **UTC** day.
+- Drawdown: `(start_equity - equity) / start_equity * 100`.
+- Trigger: `MAX_DAILY_DRAWDOWN` (default 30%).
+- Action: close positions according to `BREAKER_CLOSE_SCOPE` and set
+  `daily.halted=true`.
+- Reset: the next UTC day, or manually editing `state.json`.
+
+`BREAKER_CLOSE_SCOPE=all` closes every position in the account, including
+manual trades. Set `BREAKER_CLOSE_SCOPE=bot` to close only positions with the
+bot's magic number.
+
+---
+
+## Quick start
+
+### 1. Local simulation (no Windows, no MT5)
+
+```bash
+cd ultimate-flipper-bot
+python3 -m unittest discover -s tests -v
+python3 main.py --simulate --steps 40
+```
+
+The simulator builds 200 warm-up candles, a 20-candle decline that forces an
+oversold BUY, grid adds on the way down, and a recovery that trips the basket
+TP. It writes `state.sim.json` and `logs/sim.log` by default.
+
+### 2. Check a real terminal
+
+On Windows, install the bot runtime (the dashboard requirements are separate):
+
+```powershell
+pip install -r requirements-bot.txt
+```
+
+Then:
+
+```bash
+export MT5_LOGIN=12345678
+export MT5_PASSWORD='...'
+export MT5_SERVER='YourBroker-Demo'
+export MT5_PATH='C:\Program Files\MetaTrader 5\terminal64.exe'   # Windows
+export DRY_RUN=true
+
+python main.py --check
+```
+
+`--check` connects, prints account and terminal state, current RSI/ATR, spread,
+signal and basket TP. It does not place orders.
+
+### 3. Dry run
+
+```bash
+python main.py --once
+```
+
+`DRY_RUN=true` still reads live prices and computes intended actions, but sends
+no orders. Inspect `state.json` and `logs/flipper.log`.
+
+### 4. Live
+
+```bash
+DRY_RUN=false python main.py --once
+```
+
+Only after the dry run matches what you expect.
+
+---
+
+## GitHub setup
+
+### Create the repository
+
+Create a **private** repository, then push this directory to `main`.
+
+```bash
+git init
+git add .
+git commit -m "initial ultimate flipper"
+git branch -M main
+git remote add origin https://github.com/YOUR_NAME/ultimate-flipper-bot.git
+git push -u origin main
+```
+
+### Repository secrets
+
+Settings -> Secrets and variables -> Actions -> **Secrets**:
+
+| Secret | Value |
+|---|---|
+| `MT5_LOGIN` | MT5 account number |
+| `MT5_PASSWORD` | MT5 password |
+| `MT5_SERVER` | exact broker server name |
+
+These are the recommended path. The workflow masks them with `::add-mask::`
+before any command uses them.
+
+### Repository variables
+
+Same screen -> **Variables**. All are optional; the defaults are in the
+workflow.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DRY_RUN` | `false` | `true` keeps scheduled runs order-free |
+| `SYMBOLS` | `BTCUSD` | comma-separated symbols |
+| `TIMEFRAME` | `M15` | entry timeframe |
+| `BASE_LOT` | `0.01` | first level |
+| `MARTINGALE_MULT` | `1.6` | grid multiplier |
+| `MAX_LEVELS` | `6` | maximum basket levels |
+| `GRID_STEP_ATR` | `0.75` | ATR multiple for grid spacing |
+| `BASKET_TP_ATR` | `0.15` | ATR multiple for basket TP |
+| `BASKET_TP_SPREAD_MULT` | `1.5` | spread multiple for TP buffer |
+| `MAX_DAILY_DRAWDOWN` | `30` | percent |
+| `MAX_TOTAL_VOLUME` | `0.5` | lots |
+| `MAX_SPREAD_POINTS` | `0` | 0 disables |
+| `BREAKER_CLOSE_SCOPE` | `all` | `all` or `bot` |
+| `MAGIC` | `20261205` | bot position tag |
+
+**Before enabling the schedule, set `DRY_RUN=true`.** Validate on a demo
+account. Then set it to `false` when the state looks right.
+
+### Actions permissions
+
+Settings -> Actions -> General -> Workflow permissions:
+
+- **Read and write permissions** (the workflow commits `state.json`)
+- Allow GitHub Actions to create and approve pull requests: not required
+
+### Manual run
+
+Actions -> **MT5 Flipper Bot** -> Run workflow:
+
+- Leave credential fields blank to use repository secrets.
+- `dry_run` defaults to `true`.
+- `symbols` defaults to `BTCUSD`.
+
+Inputs are **not secret**. GitHub stores them in the workflow run event and
+they are visible to anyone who can read the repository. Use repository secrets
+for a funded account. The dashboard warns about this too.
+
+### Schedule
+
+The workflow runs every 15 minutes:
+
+```yaml
+schedule:
+  - cron: "*/15 * * * *"
+```
+
+GitHub cron is best-effort and can be delayed during busy periods. The
+`concurrency` group prevents overlapping trading runs.
+
+---
+
+## Cost warning
+
+Windows runners bill at **2x** minutes. A run that installs MT5, waits for the
+terminal, trades and commits state takes roughly 3-6 minutes. At 96 runs/day:
+
+```
+96 runs x 5 min x 2 = 960 billed minutes/day
+```
+
+A private repository's free 2,000 minutes/month is exhausted in about two days.
+For a 15-minute schedule, use one of:
+
+- a **self-hosted Windows runner** with MT5 preinstalled (recommended),
+- a Windows VPS running `python main.py` on a loop,
+- a wider cron interval (for example every 1-4 hours),
+- a public repository if you accept that the code and state are public.
+
+For a self-hosted runner, remove or skip the MT5 install step and set
+`MT5_PATH` to the local terminal. The rest of the workflow works unchanged.
+
+---
+
+## MT5 on a Windows runner
+
+The workflow does four things that matter:
+
+1. Downloads `mt5setup.exe` and runs it with `/auto`.
+2. Writes a startup config:
+
+```ini
+[Common]
+Login=...
+Password=...
+Server=...
+KeepPrivate=1
+NewsEnable=0
+
+[Experts]
+AllowLiveTrading=1
+Enabled=1
+Api=0
+Account=0
+Profile=0
+```
+
+`AllowLiveTrading=1` and `Enabled=1` enable automated trading.
+`Api=0` enables trading through the external Python API. Without it,
+`terminal_info().tradeapi_disabled` is true and every order is rejected.
+
+3. Starts `terminal64.exe /config:C:\mt5\start.ini` and waits.
+4. Runs the bot, which verifies `terminal_info().trade_allowed`. If AutoTrading
+   is off, the bot sends `Ctrl+E` itself, re-checks, and then fails loudly if
+   the toggle could not reach the window.
+
+GitHub-hosted Windows runners do not always provide an interactive desktop
+session. If `trade_allowed` stays false, the fix is a self-hosted Windows
+runner or a VPS with an interactive session. The bot never pretends to trade.
+
+The startup file contains the password and is deleted in an `always()` cleanup
+step. The runner is ephemeral, but do not upload that file as an artifact.
+
+---
+
+## Dashboard
+
+### Generate the master password
+
+```bash
+pip install -r requirements.txt
+python scripts/generate_auth.py --write
+```
+
+This writes `.streamlit/secrets.toml` with a bcrypt hash and a random cookie
+key. It never stores the plaintext password. Add the `[github]` section:
+
+```toml
+[github]
+token = "github_pat_..."
+owner = "your-github-name"
+repo = "ultimate-flipper-bot"
+workflow = "mt5_bot.yml"
+ref = "main"
+```
+
+The token needs, scoped to this one repository:
+
+- **Contents: read** — read `state.json`
+- **Actions: read and write** — dispatch the workflow and list runs
+
+A fine-grained PAT is enough. Do not reuse a broad classic token.
+
+### Run locally
+
+```bash
+streamlit run dashboard.py
+```
+
+Open the URL, enter the master password, and the control room loads.
+
+### Deploy to Streamlit Community Cloud
+
+1. Point Streamlit Cloud at the repository.
+2. Main file: `dashboard.py`.
+3. Python: `3.11`.
+4. Paste the same TOML into the app's Secrets panel.
+5. Never set `FLIPPER_DEV_NO_AUTH` in the cloud.
+
+The dashboard reads `state.json` from GitHub, so it works from anywhere. It
+does not need MT5 installed.
+
+### What the dashboard shows
+
+- Mode pill: live, dry run, simulate, halted
+- Last run status and staleness
+- Equity, balance, floating P/L, daily drawdown, basket count, open volume
+- Equity curve from `state.json` history
+- Candlestick chart with weighted average entry and basket TP
+- RSI(7) subplot with 30/70 bands
+- Active baskets and every position
+- Recent actions (opens, TP updates, grid skips, breaker, errors)
+- Workflow run history with links
+
+### Dispatch panel
+
+- **Repository secrets (recommended):** sends only `symbols` and `dry_run`.
+- **Enter credentials:** sends login, password and server as workflow inputs.
+  The panel warns that those inputs are visible in run metadata.
+
+`FLIPPER_DEV_NO_AUTH=1` bypasses auth for local UI work. It prints a red warning
+and must never be used on a deployed instance.
+
+---
+
+## State file
+
+`state.json` is written atomically after every run and committed by the
+workflow with `[skip ci]`.
+
+```json
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-05T12:00:00+00:00",
+  "mode": "live",
+  "account": {
+    "login": "****1234",
+    "server": "Broker-Demo",
+    "balance": 10000.0,
+    "equity": 10042.0,
+    "margin": 210.0,
+    "margin_free": 9832.0,
+    "profit": 42.0,
+    "currency": "USD",
+    "leverage": 100
+  },
+  "daily": {
+    "date": "2026-12-05",
+    "start_equity": 10000.0,
+    "peak_equity": 10042.0,
+    "drawdown_pct": 0.0,
+    "halted": false,
+    "halt_reason": "",
+    "halt_time": null
+  },
+  "baskets": [
+    {
+      "symbol": "BTCUSD",
+      "direction": "BUY",
+      "levels": 3,
+      "volume": 0.07,
+      "avg_entry": 88400.0,
+      "last_entry": 88200.0,
+      "tp": 88420.0,
+      "profit": -12.4,
+      "positions": []
+    }
+  ],
+  "symbols": {
+    "BTCUSD": {
+      "price": 88310.0,
+      "rsi": 24.1,
+      "atr": 180.0,
+      "signal": {"direction": "BUY"},
+      "chart": []
+    }
+  },
+  "actions": [],
+  "history": [],
+  "last_run": {
+    "status": "ok",
+    "error": null,
+    "started_at": "2026-12-05T11:59:00+00:00",
+    "finished_at": "2026-12-05T11:59:08+00:00",
+    "duration_ms": 8000
+  },
+  "config": {}
+}
+```
+
+No password or full login is stored. The account login is masked to the last
+four digits.
+
+---
+
+## Operations
+
+### Stop trading now
+
+- Set the `DRY_RUN` repository variable to `true`, or
+- disable the workflow in the Actions tab, or
+- cancel the queued/running workflow.
+
+Open positions stay open until the basket TP, the circuit breaker, or a manual
+close in MT5.
+
+### Reset a circuit breaker
+
+It resets automatically at the next UTC day. To reset sooner, edit
+`state.json`:
+
+```json
+"daily": {
+  "halted": false,
+  "halt_reason": "",
+  "halt_time": null
+}
+```
+
+Commit and push. The next run sees the reset. Only do this after understanding
+why the breaker fired.
+
+### Rotate credentials
+
+1. Change the MT5 password with the broker.
+2. Update the `MT5_PASSWORD` repository secret.
+3. Update local `.env` if used.
+4. Trigger a dry run.
+
+### Change symbols
+
+Set the `SYMBOLS` variable, for example `BTCUSD,ETHUSD`. Brokers often use
+suffixes (`BTCUSD.a`, `BTCUSDm`, `BTCUSD.pro`). Use the exact Market Watch
+name. The bot calls `symbol_select` and fails the symbol with a clear error if
+it cannot load candles.
+
+### Change risk
+
+Tune `BASE_LOT`, `MARTINGALE_MULT`, `MAX_LEVELS`, `MAX_TOTAL_VOLUME`,
+`GRID_STEP_ATR`, `BASKET_TP_ATR`, and `MAX_DAILY_DRAWDOWN` through repository
+variables. Run the simulator and a dry run before changing live values.
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `MT5 initialize failed ... -10005` | terminal not running, IPC timeout, wrong user session | increase `MT5_CONNECT_RETRIES`, run `--check`, use a self-hosted interactive runner |
+| `AutoTrading is disabled` | `Ctrl+E` could not reach the window | set `AllowLiveTrading=1` and `Enabled=1`, use an interactive session |
+| `Python trade API is disabled` | `[Experts] Api=1` or missing | set `Api=0`, restart terminal |
+| `symbol_select` false | wrong symbol suffix | use the exact Market Watch name |
+| `retcode 10030` | broker rejects the filling mode | bot tries IOC, FOK, then RETURN automatically |
+| `retcode 10027` | AutoTrading off | enable AutoTrading, verify `trade_allowed` |
+| `retcode 10019` | insufficient margin | lower `BASE_LOT`, raise `MAX_TOTAL_VOLUME` carefully, or add funds |
+| `retcode 10018` | market closed | trade a 24/7 symbol or wait for the session |
+| dashboard `401` | PAT expired or missing scope | new fine-grained PAT with Contents read + Actions write |
+| dashboard `404` on state | no `state.json` yet | dispatch once, then refresh |
+| dashboard login loop | cookie key changed or cookies stale | clear site cookies, keep one stable `cookie.key` |
+| `ModuleNotFoundError: MetaTrader5` | running on Linux/Termux | runtime is Windows-only; tests and simulator do not need it |
+| state push conflict | two runs wrote at once | concurrency should prevent it; the commit step rebases and retries |
+| schedule stops | GitHub disables schedules on inactive repos | re-enable the workflow; push a commit |
+| run delayed | GitHub cron backlog | use a self-hosted runner or wider interval |
+
+Logs are uploaded as the `flipper-<run_id>` artifact and written to
+`logs/flipper.log`.
+
+---
+
+## Testing
+
+```bash
+python3 -m unittest discover -s tests -v
+python3 -m compileall -q .
+```
+
+Coverage:
+
+- Wilder RSI and ATR edge cases
+- RSI entry signals (oversold, overbought, neutral, short history)
+- Weighted average entry, mixed TPs, basket TP buffers
+- Grid step and trigger
+- Martingale round-up, max levels, max volume, margin guard
+- TP update tolerance
+- Daily drawdown, new-day reset, halt persistence
+- Atomic state round-trip, corrupt state, history cap, no password key
+- Full simulated basket cycle: entry, grid adds, TP close, profit
+- Dry run places no orders
+- Circuit breaker flattens and halts
+- Halted state skips trading
+- Native client connect, AutoTrading guard, Python API guard, order filling retry, SLTP modify, close, close-all magic filter
+- Simulator positions marked to market
+- GitHub dispatch payload, base64 state decode, 404 handling, API errors
+- Workflow YAML: triggers, Windows runner, MT5 install, `Api=0`, masking,
+  `--once`, state persistence, artifacts, cleanup
+
+The test suite does not import `MetaTrader5`, `streamlit`, `plotly` or
+`streamlit-authenticator`.
+
+---
+
+## Notes and limits
+
+- The bot is a **Martingale grid**. Adding to a losing basket increases size
+  and drawdown. The 30% breaker and the volume cap are the hard stops. Test on
+  a demo account first.
+- The dashboard is a control surface, not a broker. It cannot close a position
+  directly; it dispatches the workflow, and the workflow trades.
+- `state.json` is committed to the repository. Keep the repository private.
+- The workflow installs MT5 on every hosted run. A self-hosted runner is the
+  practical choice for a 15-minute cadence.
+- The simulator is deterministic for tests, not a backtest. It proves the
+  plumbing and the basket math, not future profitability.
+- One basket per symbol is expected. If manual trades create the opposite
+  direction, the bot manages the older basket and leaves the other alone.

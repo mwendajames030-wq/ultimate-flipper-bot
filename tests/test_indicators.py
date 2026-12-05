@@ -1,0 +1,87 @@
+from __future__ import annotations
+
+import unittest
+
+from config import Settings
+from core.indicators import atr_series, last_valid, rsi_series
+from core.models import Candle
+from strategy.engine import FlipperStrategy
+
+
+def candles_from_closes(closes: list[float]) -> list[Candle]:
+    result = []
+    for index, close in enumerate(closes):
+        open_price = closes[index - 1] if index else close
+        result.append(
+            Candle(
+                time=1_700_000_000 + index * 900,
+                open=open_price,
+                high=max(open_price, close) + 1.0,
+                low=min(open_price, close) - 1.0,
+                close=close,
+                tick_volume=100,
+            )
+        )
+    return result
+
+
+class IndicatorTests(unittest.TestCase):
+    def test_rsi_rising_is_high(self):
+        closes = [100.0 + i for i in range(40)]
+        value = last_valid(rsi_series(closes, 7))
+        self.assertIsNotNone(value)
+        self.assertGreater(value, 95.0)
+
+    def test_rsi_falling_is_low(self):
+        closes = [200.0 - i for i in range(40)]
+        value = last_valid(rsi_series(closes, 7))
+        self.assertIsNotNone(value)
+        self.assertLess(value, 5.0)
+
+    def test_rsi_flat_is_neutral(self):
+        closes = [100.0] * 40
+        value = last_valid(rsi_series(closes, 7))
+        self.assertEqual(value, 50.0)
+
+    def test_rsi_warmup_is_none(self):
+        series = rsi_series([100.0 + i for i in range(5)], 7)
+        self.assertEqual(series, [None] * 5)
+
+    def test_atr_positive(self):
+        candles = candles_from_closes([100.0 + (i % 3) for i in range(40)])
+        value = last_valid(atr_series(candles, 14))
+        self.assertIsNotNone(value)
+        self.assertGreater(value, 0.0)
+
+    def test_strategy_buys_oversold(self):
+        settings = Settings(rsi_period=7, atr_period=14)
+        strategy = FlipperStrategy(settings)
+        signal = strategy.evaluate(candles_from_closes([200.0 - i for i in range(40)]))
+        self.assertEqual(signal.direction, "BUY")
+        self.assertLess(signal.rsi, 30.0)
+        self.assertIsNotNone(signal.atr)
+
+    def test_strategy_sells_overbought(self):
+        settings = Settings(rsi_period=7, atr_period=14)
+        strategy = FlipperStrategy(settings)
+        signal = strategy.evaluate(candles_from_closes([100.0 + i for i in range(40)]))
+        self.assertEqual(signal.direction, "SELL")
+        self.assertGreater(signal.rsi, 70.0)
+
+    def test_strategy_neutral(self):
+        settings = Settings(rsi_period=7, atr_period=14)
+        strategy = FlipperStrategy(settings)
+        closes = [100.0 + (1.0 if i % 2 else -1.0) for i in range(40)]
+        signal = strategy.evaluate(candles_from_closes(closes))
+        self.assertIsNone(signal.direction)
+
+    def test_strategy_short_history(self):
+        settings = Settings(rsi_period=7, atr_period=14)
+        strategy = FlipperStrategy(settings)
+        signal = strategy.evaluate(candles_from_closes([100.0, 101.0, 99.0]))
+        self.assertIsNone(signal.direction)
+        self.assertEqual(signal.reason, "not enough candles")
+
+
+if __name__ == "__main__":
+    unittest.main()

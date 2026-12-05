@@ -1,0 +1,225 @@
+name: MT5 Flipper Bot
+
+# Every 15 minutes plus manual dispatch from the Streamlit dashboard.
+# Scheduled runs use repository secrets and the DRY_RUN repository variable.
+# Manual runs can pass credentials as inputs, but inputs are NOT secret in
+# GitHub's event payload. Use repository secrets for a real account.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      mt5_login:
+        description: "MT5 login (blank = repository secret)"
+        required: false
+        type: string
+      mt5_password:
+        description: "MT5 password (blank = repository secret)"
+        required: false
+        type: string
+      mt5_server:
+        description: "MT5 server (blank = repository secret)"
+        required: false
+        type: string
+      symbols:
+        description: "Comma-separated symbols"
+        required: false
+        default: "BTCUSD"
+        type: string
+      dry_run:
+        description: "Dry run (no orders)"
+        required: true
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
+
+concurrency:
+  group: mt5-flipper-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  flip:
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    env:
+      PYTHONUNBUFFERED: "1"
+      MT5_TIMEOUT_MS: "60000"
+      MT5_CONNECT_RETRIES: "3"
+      MT5_PORTABLE: "false"
+      MT5_PATH: 'C:\Program Files\MetaTrader 5\terminal64.exe'
+      STATE_FILE: "state.json"
+      LOG_FILE: "logs/flipper.log"
+      LOG_LEVEL: "INFO"
+      DRY_RUN: ${{ inputs.dry_run || vars.DRY_RUN || 'false' }}
+      SYMBOLS: ${{ inputs.symbols || vars.SYMBOLS || 'BTCUSD' }}
+      TIMEFRAME: ${{ vars.TIMEFRAME || 'M15' }}
+      BASE_LOT: ${{ vars.BASE_LOT || '0.01' }}
+      MARTINGALE_MULT: ${{ vars.MARTINGALE_MULT || '1.6' }}
+      MAX_LEVELS: ${{ vars.MAX_LEVELS || '6' }}
+      GRID_STEP_ATR: ${{ vars.GRID_STEP_ATR || '0.75' }}
+      BASKET_TP_ATR: ${{ vars.BASKET_TP_ATR || '0.15' }}
+      BASKET_TP_SPREAD_MULT: ${{ vars.BASKET_TP_SPREAD_MULT || '1.5' }}
+      TP_UPDATE_TOLERANCE_POINTS: ${{ vars.TP_UPDATE_TOLERANCE_POINTS || '20' }}
+      SIGNAL_ON_CLOSED_CANDLES: ${{ vars.SIGNAL_ON_CLOSED_CANDLES || 'true' }}
+      MAX_DAILY_DRAWDOWN: ${{ vars.MAX_DAILY_DRAWDOWN || '30' }}
+      MAX_TOTAL_VOLUME: ${{ vars.MAX_TOTAL_VOLUME || '0.5' }}
+      MAX_SPREAD_POINTS: ${{ vars.MAX_SPREAD_POINTS || '0' }}
+      BREAKER_CLOSE_SCOPE: ${{ vars.BREAKER_CLOSE_SCOPE || 'all' }}
+      MAGIC: ${{ vars.MAGIC || '20261205' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Resolve and mask credentials
+        shell: pwsh
+        env:
+          SECRET_LOGIN: ${{ secrets.MT5_LOGIN }}
+          SECRET_PASSWORD: ${{ secrets.MT5_PASSWORD }}
+          SECRET_SERVER: ${{ secrets.MT5_SERVER }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $event = Get-Content $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
+          $login = $event.inputs.mt5_login
+          $password = $event.inputs.mt5_password
+          $server = $event.inputs.mt5_server
+
+          if ([string]::IsNullOrWhiteSpace($login)) { $login = $env:SECRET_LOGIN }
+          if ([string]::IsNullOrWhiteSpace($password)) { $password = $env:SECRET_PASSWORD }
+          if ([string]::IsNullOrWhiteSpace($server)) { $server = $env:SECRET_SERVER }
+
+          if ([string]::IsNullOrWhiteSpace($login) -or
+              [string]::IsNullOrWhiteSpace($password) -or
+              [string]::IsNullOrWhiteSpace($server)) {
+            Write-Output "::error::MT5 credentials missing. Set repository secrets MT5_LOGIN, MT5_PASSWORD, MT5_SERVER or dispatch with inputs."
+            exit 1
+          }
+
+          Write-Output "::add-mask::$login"
+          Write-Output "::add-mask::$password"
+          Write-Output "::add-mask::$server"
+          "MT5_LOGIN=$login" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "MT5_PASSWORD=$password" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "MT5_SERVER=$server" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-bot.txt
+
+      - name: Install MetaTrader 5
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $url = "https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe"
+          $installer = Join-Path $env:RUNNER_TEMP "mt5setup.exe"
+          Invoke-WebRequest -Uri $url -OutFile $installer -UseBasicParsing
+          Start-Process -FilePath $installer -ArgumentList "/auto" -Wait
+          $path = "C:\Program Files\MetaTrader 5\terminal64.exe"
+          $deadline = (Get-Date).AddMinutes(5)
+          while (-not (Test-Path $path) -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 5
+          }
+          if (-not (Test-Path $path)) {
+            $fallback = "C:\Program Files\MetaTrader 5\terminal.exe"
+            if (Test-Path $fallback) { $path = $fallback }
+          }
+          if (-not (Test-Path $path)) {
+            throw "MetaTrader 5 installation failed: terminal64.exe and terminal.exe not found"
+          }
+          Get-Process terminal64 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          "MT5_PATH=$path" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "MetaTrader 5 installed at $path"
+
+      - name: Configure and start MT5
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $iniDir = "C:\mt5"
+          New-Item -ItemType Directory -Force -Path $iniDir | Out-Null
+          $iniPath = Join-Path $iniDir "start.ini"
+          $iniLines = @(
+            "[Common]",
+            "Login=$env:MT5_LOGIN",
+            "Password=$env:MT5_PASSWORD",
+            "Server=$env:MT5_SERVER",
+            "KeepPrivate=1",
+            "NewsEnable=0",
+            "[Experts]",
+            "AllowLiveTrading=1",
+            "Enabled=1",
+            "Api=0",
+            "Account=0",
+            "Profile=0"
+          )
+          $ini = $iniLines -join "`r`n"
+          [System.IO.File]::WriteAllText($iniPath, $ini, [System.Text.Encoding]::Unicode)
+          Get-Process terminal64,terminal -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 3
+          Start-Process -FilePath $env:MT5_PATH -ArgumentList "/config:$iniPath"
+          Start-Sleep -Seconds 20
+          Write-Host "MetaTrader started. The bot will verify trade_allowed and only toggle Ctrl+E if needed."
+
+      - name: Run flipper
+        shell: pwsh
+        run: |
+          python main.py --once
+
+      - name: Persist state
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "flipper-bot"
+          git config user.email "flipper-bot@users.noreply.github.com"
+          git add state.json
+          if git diff --cached --quiet; then
+            echo "No state changes"
+            exit 0
+          fi
+          git commit -m "chore: update flipper state [skip ci]"
+          for attempt in 1 2 3; do
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" || true
+            if git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              echo "State pushed"
+              exit 0
+            fi
+            echo "Push attempt ${attempt} failed, retrying"
+            sleep 5
+          done
+          echo "::error::Could not push state.json"
+          exit 1
+
+      - name: Upload state and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flipper-${{ github.run_id }}
+          path: |
+            state.json
+            logs/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Remove credential file and stop terminal
+        if: always()
+        shell: pwsh
+        run: |
+          Remove-Item -Force "C:\mt5\start.ini" -ErrorAction SilentlyContinue
+          Get-Process terminal64,terminal -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue

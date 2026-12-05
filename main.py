@@ -1,0 +1,807 @@
+"""Ultimate Flipper bot entry point.
+
+``python main.py --once`` is the GitHub Actions path: connect, scan, trade,
+write ``state.json`` and exit.  ``--simulate`` exercises the full loop on a
+deterministic synthetic market without Windows or MT5.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import os
+import sys
+import time
+from typing import Any, Sequence
+
+from config import Settings, parse_symbols
+from core.basket_manager import Basket, BasketManager
+from core.models import Account, OrderResult, SymbolInfo, Tick
+from core.mt5_client import MT5Client, MT5Error
+from core.risk_manager import DailyState, RiskManager
+from core.simulator import SimulatedMT5Client
+from core.state_store import StateStore, utc_now_iso
+from strategy.engine import FlipperStrategy
+
+
+def build_logger(settings: Settings) -> logging.Logger:
+    logger = logging.getLogger("flipper")
+    logger.setLevel(getattr(logging, settings.log_level, logging.INFO))
+    logger.propagate = False
+    logger.handlers.clear()
+
+    formatter = logging.Formatter(
+        "%(asctime)s %(levelname)s %(name)s %(message)s",
+        datefmt="%Y-%m-%dT%H:%M:%S",
+    )
+    stream = logging.StreamHandler(sys.stdout)
+    stream.setFormatter(formatter)
+    logger.addHandler(stream)
+
+    if settings.log_file:
+        directory = os.path.dirname(os.path.abspath(settings.log_file))
+        os.makedirs(directory, exist_ok=True)
+        file_handler = logging.FileHandler(settings.log_file, encoding="utf-8")
+        file_handler.setFormatter(formatter)
+        logger.addHandler(file_handler)
+
+    logging.getLogger("flipper.mt5").setLevel(logger.level)
+    logging.getLogger("flipper.sim").setLevel(logger.level)
+    return logger
+
+
+def redact(text: str, secrets: Sequence[str]) -> str:
+    cleaned = str(text)
+    for secret in secrets:
+        if secret:
+            cleaned = cleaned.replace(str(secret), "***")
+    return cleaned
+
+
+def record(actions: list[dict], action: str, **fields: Any) -> dict:
+    entry = {"time": utc_now_iso(), "action": action}
+    entry.update(fields)
+    actions.append(entry)
+    return entry
+
+
+class FlipperBot:
+    def __init__(
+        self,
+        settings: Settings,
+        client: Any,
+        store: StateStore,
+        logger: logging.Logger,
+        mode: str = "live",
+    ):
+        self.settings = settings
+        self.client = client
+        self.store = store
+        self.logger = logger
+        self.mode = mode
+        self.strategy = FlipperStrategy(settings)
+        self.baskets = BasketManager(settings)
+        self.risk = RiskManager(settings)
+
+    # ------------------------------------------------------------------
+    # Public entry points
+    # ------------------------------------------------------------------
+    def run_once(self) -> dict:
+        started = time.monotonic()
+        started_at = utc_now_iso()
+        actions: list[dict] = []
+        state = self.store.load()
+        state["mode"] = self.mode
+
+        try:
+            self.client.connect(require_trading=not self.settings.dry_run)
+            account = self.client.get_account()
+            daily = DailyState.from_dict(state.get("daily"), account.equity)
+            daily = self.risk.roll(daily, account.equity)
+            daily = self.risk.update(daily, account.equity)
+
+            if daily.halted:
+                record(
+                    actions,
+                    "halted",
+                    reason=daily.halt_reason,
+                    date=daily.date,
+                )
+                self._flatten_if_needed(actions)
+                return self._finish(
+                    state,
+                    account,
+                    daily,
+                    actions,
+                    started,
+                    started_at,
+                    status="halted",
+                )
+
+            if self.risk.breached(daily, account.equity):
+                daily = self.risk.halt(
+                    daily,
+                    f"Daily drawdown {daily.drawdown_pct:.2f}% reached "
+                    f"{self.settings.max_daily_drawdown:.2f}%",
+                )
+                record(
+                    actions,
+                    "circuit_breaker",
+                    drawdown_pct=round(daily.drawdown_pct, 2),
+                    limit=self.settings.max_daily_drawdown,
+                )
+                self._flatten_if_needed(actions)
+                account = self.client.get_account()
+                return self._finish(
+                    state,
+                    account,
+                    daily,
+                    actions,
+                    started,
+                    started_at,
+                    status="halted",
+                )
+
+            positions = self.client.get_positions()
+            bot_positions = [
+                p for p in positions if p.magic == self.settings.magic
+            ]
+            baskets = self.baskets.build_baskets(bot_positions)
+
+            symbols_state: dict[str, dict] = {}
+            symbol_errors: list[str] = []
+            for symbol in self.settings.symbols:
+                try:
+                    symbols_state[symbol] = self._process_symbol(
+                        symbol, account, baskets, actions
+                    )
+                except Exception as exc:
+                    message = redact(
+                        str(exc), [self.settings.mt5_password]
+                    )
+                    self.logger.exception("Symbol %s failed: %s", symbol, message)
+                    symbols_state[symbol] = {
+                        "error": message,
+                        "chart": [],
+                        "signal": {},
+                    }
+                    symbol_errors.append(f"{symbol}: {message}")
+                    record(actions, "symbol_error", symbol=symbol, error=message)
+
+            account = self.client.get_account()
+            daily = self.risk.update(daily, account.equity)
+            if self.risk.breached(daily, account.equity):
+                daily = self.risk.halt(
+                    daily,
+                    f"Daily drawdown {daily.drawdown_pct:.2f}% reached "
+                    f"{self.settings.max_daily_drawdown:.2f}%",
+                )
+                record(
+                    actions,
+                    "circuit_breaker",
+                    drawdown_pct=round(daily.drawdown_pct, 2),
+                    limit=self.settings.max_daily_drawdown,
+                )
+                self._flatten_if_needed(actions)
+                account = self.client.get_account()
+
+            state["symbols"] = symbols_state
+            status = "partial" if symbol_errors else "ok"
+            return self._finish(
+                state,
+                account,
+                daily,
+                actions,
+                started,
+                started_at,
+                status=status,
+                errors=symbol_errors or None,
+            )
+        except Exception as exc:
+            message = redact(str(exc), [self.settings.mt5_password])
+            self.logger.exception("Run failed: %s", message)
+            state["mode"] = self.mode
+            state["last_run"] = {
+                "status": "error",
+                "error": message,
+                "started_at": started_at,
+                "finished_at": utc_now_iso(),
+                "duration_ms": int((time.monotonic() - started) * 1000),
+            }
+            state.setdefault("actions", [])
+            state["actions"] = (state.get("actions") or [])[-99:] + [
+                {
+                    "time": utc_now_iso(),
+                    "action": "error",
+                    "error": message,
+                }
+            ]
+            self.store.save(state)
+            raise
+        finally:
+            try:
+                self.client.shutdown()
+            except Exception:
+                pass
+
+    def run_check(self) -> dict:
+        self.client.connect(require_trading=False)
+        try:
+            account = self.client.get_account()
+            terminal = self.client.check_trading_ready()
+            symbols: dict[str, dict] = {}
+            for symbol in self.settings.symbols:
+                self.client.ensure_symbol(symbol)
+                candles = self.client.get_rates(
+                    symbol, self.settings.history_candles
+                )
+                signal = self.strategy.evaluate(candles)
+                tick = self.client.get_tick(symbol)
+                info = self.client.get_symbol_info(symbol)
+                positions = self.client.get_positions(
+                    symbol=symbol, magic=self.settings.magic
+                )
+                baskets = self.baskets.build_baskets(positions)
+                basket = self.baskets.basket_for(baskets, symbol)
+                target_tp = None
+                if basket:
+                    target_tp = self.baskets.basket_tp(
+                        basket, signal.atr, info, tick
+                    )
+                symbols[symbol] = {
+                    "signal": signal.to_dict(),
+                    "tick": {
+                        "bid": tick.bid,
+                        "ask": tick.ask,
+                        "spread": round(tick.spread, info.digits),
+                        "spread_points": round(tick.spread / info.point, 1),
+                    },
+                    "symbol": info.to_dict(),
+                    "candles": len(candles),
+                    "basket": basket.to_dict() if basket else None,
+                    "basket_tp": target_tp,
+                }
+            return {
+                "account": account.to_dict(),
+                "terminal": terminal,
+                "symbols": symbols,
+                "dry_run": self.settings.dry_run,
+                "mode": self.mode,
+            }
+        finally:
+            self.client.shutdown()
+
+    # ------------------------------------------------------------------
+    # Symbol processing
+    # ------------------------------------------------------------------
+    def _process_symbol(
+        self,
+        symbol: str,
+        account: Account,
+        baskets: list[Basket],
+        actions: list[dict],
+    ) -> dict:
+        candles = self.client.get_rates(symbol, self.settings.history_candles)
+        signal = self.strategy.evaluate(candles)
+        tick = self.client.get_tick(symbol)
+        info = self.client.get_symbol_info(symbol)
+        basket = self.baskets.basket_for(baskets, symbol)
+
+        symbol_state: dict[str, Any] = {
+            "price": round(tick.mid, info.digits),
+            "bid": round(tick.bid, info.digits),
+            "ask": round(tick.ask, info.digits),
+            "spread": round(tick.spread, info.digits),
+            "spread_points": round(tick.spread / info.point, 1),
+            "rsi": round(signal.rsi, 2) if signal.rsi is not None else None,
+            "atr": round(signal.atr, 5) if signal.atr is not None else None,
+            "signal": signal.to_dict(),
+            "basket": None,
+            "chart": [
+                candle.to_dict()
+                for candle in candles[-self.settings.chart_candles :]
+            ],
+        }
+
+        if basket is not None:
+            target_tp = self._update_basket_tp(
+                symbol, basket, signal.atr, info, tick, actions
+            )
+            entry_price = tick.ask if basket.direction == "BUY" else tick.bid
+            if self.baskets.should_add(
+                basket, entry_price, signal.atr, info
+            ):
+                can_add, reason, next_lot = self.baskets.can_add_level(
+                    basket,
+                    info,
+                    tick,
+                    account.margin_free,
+                    account.leverage,
+                )
+                if can_add:
+                    result = self._place(
+                        symbol,
+                        basket.direction,
+                        next_lot,
+                        target_tp,
+                        comment=f"FLIP-L{basket.levels + 1}",
+                        actions=actions,
+                    )
+                    if result is None or result.ok:
+                        self._rebalance_after_fill(symbol, signal.atr, actions)
+                else:
+                    record(
+                        actions,
+                        "grid_skip",
+                        symbol=symbol,
+                        reason=reason,
+                        levels=basket.levels,
+                    )
+            else:
+                record(
+                    actions,
+                    "hold",
+                    symbol=symbol,
+                    direction=basket.direction,
+                    levels=basket.levels,
+                    tp=round(target_tp, info.digits),
+                )
+        elif signal.direction:
+            entry_price = (
+                tick.ask if signal.direction == "BUY" else tick.bid
+            )
+            if not self._spread_ok(tick, info):
+                record(
+                    actions,
+                    "entry_skip",
+                    symbol=symbol,
+                    reason="spread filter",
+                    spread_points=round(tick.spread / info.point, 1),
+                )
+            else:
+                volume = self.baskets.round_volume(
+                    self.settings.base_lot, info
+                )
+                if volume > self.settings.max_total_volume + 1e-9:
+                    record(
+                        actions,
+                        "entry_skip",
+                        symbol=symbol,
+                        reason="base lot exceeds MAX_TOTAL_VOLUME",
+                    )
+                else:
+                    margin = self.baskets.required_margin(
+                        volume, entry_price, info, account.leverage
+                    )
+                    needed = margin * (
+                        1.0 + self.settings.free_margin_buffer
+                    )
+                    if account.margin_free < needed:
+                        record(
+                            actions,
+                            "entry_skip",
+                            symbol=symbol,
+                            reason="insufficient free margin",
+                            required=round(needed, 2),
+                            free=round(account.margin_free, 2),
+                        )
+                    else:
+                        target_tp = self.baskets.compute_tp(
+                            signal.direction,
+                            entry_price,
+                            signal.atr,
+                            info,
+                            tick,
+                        )
+                        result = self._place(
+                            symbol,
+                            signal.direction,
+                            volume,
+                            target_tp,
+                            comment="FLIP-L1",
+                            actions=actions,
+                        )
+                        if result is None or result.ok:
+                            self._rebalance_after_fill(
+                                symbol, signal.atr, actions
+                            )
+        else:
+            record(
+                actions,
+                "scan",
+                symbol=symbol,
+                rsi=round(signal.rsi, 2) if signal.rsi is not None else None,
+                reason=signal.reason,
+            )
+
+        refreshed_positions = self.client.get_positions(
+            symbol=symbol, magic=self.settings.magic
+        )
+        refreshed_baskets = self.baskets.build_baskets(refreshed_positions)
+        refreshed = self.baskets.basket_for(refreshed_baskets, symbol)
+        if refreshed is not None:
+            symbol_state["basket"] = refreshed.to_dict()
+        return symbol_state
+
+    def _update_basket_tp(
+        self,
+        symbol: str,
+        basket: Basket,
+        atr: float | None,
+        info: SymbolInfo,
+        tick: Tick,
+        actions: list[dict],
+    ) -> float:
+        target_tp = self.baskets.basket_tp(basket, atr, info, tick)
+        for position in basket.positions:
+            if not self.baskets.needs_tp_update(position, target_tp, info):
+                continue
+            if self.settings.dry_run:
+                record(
+                    actions,
+                    "tp_update",
+                    symbol=symbol,
+                    ticket=position.ticket,
+                    old_tp=round(position.tp, info.digits),
+                    new_tp=round(target_tp, info.digits),
+                    dry_run=True,
+                )
+                continue
+            result = self.client.modify_position(
+                position.ticket,
+                position.sl,
+                target_tp,
+                symbol=symbol,
+            )
+            record(
+                actions,
+                "tp_update",
+                symbol=symbol,
+                ticket=position.ticket,
+                old_tp=round(position.tp, info.digits),
+                new_tp=round(target_tp, info.digits),
+                ok=result.ok,
+                retcode=result.retcode,
+            )
+        return target_tp
+
+    def _rebalance_after_fill(
+        self, symbol: str, atr: float | None, actions: list[dict]
+    ) -> None:
+        positions = self.client.get_positions(
+            symbol=symbol, magic=self.settings.magic
+        )
+        baskets = self.baskets.build_baskets(positions)
+        basket = self.baskets.basket_for(baskets, symbol)
+        if basket is None:
+            return
+        info = self.client.get_symbol_info(symbol)
+        tick = self.client.get_tick(symbol)
+        self._update_basket_tp(symbol, basket, atr, info, tick, actions)
+
+    def _place(
+        self,
+        symbol: str,
+        side: str,
+        volume: float,
+        tp: float,
+        comment: str,
+        actions: list[dict],
+    ) -> OrderResult | None:
+        if self.settings.dry_run:
+            record(
+                actions,
+                "open",
+                symbol=symbol,
+                side=side,
+                volume=round(volume, 4),
+                tp=round(tp, 5),
+                comment=comment,
+                dry_run=True,
+            )
+            return None
+
+        result = self.client.place_order(
+            symbol,
+            side,
+            volume,
+            tp=tp,
+            comment=comment,
+            magic=self.settings.magic,
+        )
+        record(
+            actions,
+            "open",
+            symbol=symbol,
+            side=side,
+            volume=round(volume, 4),
+            tp=round(tp, 5),
+            comment=comment,
+            ok=result.ok,
+            retcode=result.retcode,
+            order=result.order,
+            fill_price=round(result.price, 5),
+        )
+        return result
+
+    def _spread_ok(self, tick: Tick, info: SymbolInfo) -> bool:
+        if self.settings.max_spread_points <= 0:
+            return True
+        spread_points = tick.spread / info.point
+        return spread_points <= self.settings.max_spread_points
+
+    # ------------------------------------------------------------------
+    # Circuit breaker and state
+    # ------------------------------------------------------------------
+    def _flatten_if_needed(self, actions: list[dict]) -> None:
+        positions = self.client.get_positions()
+        if not positions:
+            return
+        if self.settings.dry_run:
+            record(
+                actions,
+                "close_all",
+                scope=self.settings.breaker_close_scope,
+                count=len(positions),
+                dry_run=True,
+            )
+            return
+        results = self.client.close_all(
+            scope=self.settings.breaker_close_scope,
+            magic=self.settings.magic,
+        )
+        for position, result in results:
+            record(
+                actions,
+                "close_all",
+                scope=self.settings.breaker_close_scope,
+                ticket=position.ticket,
+                symbol=position.symbol,
+                volume=round(position.volume, 4),
+                ok=result.ok,
+                retcode=result.retcode,
+            )
+
+    def _finish(
+        self,
+        state: dict,
+        account: Account,
+        daily: DailyState,
+        actions: list[dict],
+        started: float,
+        started_at: str,
+        status: str = "ok",
+        errors: list[str] | None = None,
+    ) -> dict:
+        positions = self.client.get_positions()
+        bot_positions = [
+            p for p in positions if p.magic == self.settings.magic
+        ]
+        baskets = self.baskets.build_baskets(bot_positions)
+        state["mode"] = self.mode
+        state["account"] = account.to_dict()
+        state["daily"] = daily.to_dict()
+        state["baskets"] = [basket.to_dict() for basket in baskets]
+        state["actions"] = (
+            (state.get("actions") or [])[-99:] + actions[-99:]
+        )[-100:]
+        state["config"] = self.settings.public_snapshot()
+        state["last_run"] = {
+            "status": status,
+            "error": None,
+            "errors": errors or [],
+            "started_at": started_at,
+            "finished_at": utc_now_iso(),
+            "duration_ms": int((time.monotonic() - started) * 1000),
+            "actions": len(actions),
+        }
+        self.store.append_history(state)
+        self.store.save(state)
+        self.logger.info(
+            "Run %s: equity=%.2f balance=%.2f drawdown=%.2f%% baskets=%s "
+            "actions=%s",
+            status,
+            account.equity,
+            account.balance,
+            daily.drawdown_pct,
+            len(baskets),
+            len(actions),
+        )
+        return state
+
+
+# ----------------------------------------------------------------------
+# CLI
+# ----------------------------------------------------------------------
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Ultimate Flipper — MT5 martingale basket bot"
+    )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--once",
+        action="store_true",
+        help="connect, scan, trade once, write state.json and exit",
+    )
+    mode.add_argument(
+        "--check",
+        action="store_true",
+        help="connect and print account, signal and basket diagnostics",
+    )
+    mode.add_argument(
+        "--simulate",
+        action="store_true",
+        help="run the deterministic local simulator",
+    )
+    parser.add_argument(
+        "--steps",
+        type=int,
+        default=40,
+        help="simulator steps (default: 40)",
+    )
+    parser.add_argument(
+        "--live",
+        action="store_true",
+        help="override DRY_RUN=false for this process",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="override DRY_RUN=true for this process",
+    )
+    parser.add_argument("--symbols", help="comma-separated symbols")
+    parser.add_argument("--state", help="state JSON path")
+    parser.add_argument("--log", help="log file path")
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="print the resulting state as JSON",
+    )
+    return parser
+
+
+def settings_for_args(args: argparse.Namespace) -> Settings:
+    settings = Settings.from_env()
+    overrides: dict[str, Any] = {}
+    if args.live:
+        overrides["dry_run"] = False
+    if args.dry_run:
+        overrides["dry_run"] = True
+    if args.symbols:
+        overrides["symbols"] = parse_symbols(args.symbols)
+    if args.state:
+        overrides["state_file"] = args.state
+    if args.log:
+        overrides["log_file"] = args.log
+    if args.simulate:
+        overrides["dry_run"] = False
+        if not args.state:
+            overrides["state_file"] = "state.sim.json"
+        if not args.log:
+            overrides["log_file"] = "logs/sim.log"
+    return settings.with_overrides(**overrides)
+
+
+def print_state_summary(state: dict) -> None:
+    account = state.get("account") or {}
+    daily = state.get("daily") or {}
+    baskets = state.get("baskets") or []
+    last_run = state.get("last_run") or {}
+    print(
+        json.dumps(
+            {
+                "status": last_run.get("status"),
+                "mode": state.get("mode"),
+                "equity": account.get("equity"),
+                "balance": account.get("balance"),
+                "drawdown_pct": daily.get("drawdown_pct"),
+                "halted": daily.get("halted"),
+                "baskets": baskets,
+                "actions": state.get("actions", [])[-10:],
+                "error": last_run.get("error"),
+            },
+            indent=2,
+            default=str,
+        )
+    )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    settings = settings_for_args(args)
+
+    try:
+        settings.validate(require_credentials=not args.simulate)
+    except ValueError as exc:
+        print(f"configuration error: {exc}", file=sys.stderr)
+        return 2
+
+    logger = build_logger(settings)
+    store = StateStore(settings.state_file)
+
+    if args.check:
+        client = MT5Client(settings, logger)
+        bot = FlipperBot(settings, client, store, logger, mode="check")
+        try:
+            report = bot.run_check()
+        except MT5Error as exc:
+            print(f"check failed: {exc}", file=sys.stderr)
+            return 1
+        print(json.dumps(report, indent=2, default=str))
+        return 0
+
+    if args.simulate:
+        simulator = SimulatedMT5Client(settings, logger)
+        bot = FlipperBot(settings, simulator, store, logger, mode="simulate")
+        initial_balance = simulator.balance
+        for step in range(1, max(1, args.steps) + 1):
+            try:
+                state = bot.run_once()
+            except Exception as exc:
+                logger.exception("Simulation step %s failed: %s", step, exc)
+                return 1
+            account = state.get("account") or {}
+            baskets = state.get("baskets") or []
+            logger.info(
+                "sim step=%s index=%s equity=%s balance=%s baskets=%s",
+                step,
+                simulator.index,
+                account.get("equity"),
+                account.get("balance"),
+                len(baskets),
+            )
+            simulator.advance()
+        final = store.load()
+        print_state_summary(final)
+        final_account = final.get("account") or {}
+        realized = float(final_account.get("balance", initial_balance)) - initial_balance
+        print(f"\nsimulated realized P/L: {realized:.2f}")
+        return 0
+
+    client = MT5Client(settings, logger)
+    bot = FlipperBot(
+        settings,
+        client,
+        store,
+        logger,
+        mode="dry_run" if settings.dry_run else "live",
+    )
+
+    if args.once:
+        try:
+            state = bot.run_once()
+        except MT5Error as exc:
+            logger.error("run failed: %s", exc)
+            return 1
+        except Exception as exc:
+            logger.exception("run failed: %s", exc)
+            return 1
+        if args.json:
+            print(json.dumps(state, indent=2, default=str))
+        else:
+            print_state_summary(state)
+        return 0
+
+    logger.info(
+        "Starting loop: interval=%ss dry_run=%s symbols=%s",
+        settings.loop_interval,
+        settings.dry_run,
+        ",".join(settings.symbols),
+    )
+    try:
+        while True:
+            try:
+                state = bot.run_once()
+                print_state_summary(state)
+            except Exception as exc:
+                logger.exception("Loop iteration failed: %s", exc)
+            time.sleep(max(5, settings.loop_interval))
+    except KeyboardInterrupt:
+        logger.info("Stopped by user")
+        return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

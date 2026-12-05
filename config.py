@@ -1,0 +1,238 @@
+"""Runtime configuration for the Ultimate Flipper bot.
+
+Every value is sourced from the environment so the same code can run on a
+Windows GitHub Actions runner, a local workstation, or the simulator without
+edits.  Secrets are never given a ``repr``.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field, replace
+from typing import Iterable
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+VALID_TIMEFRAMES = {"M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1"}
+
+
+def _env(name: str, default: str = "") -> str:
+    value = os.getenv(name)
+    return default if value is None else value.strip()
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = _env(name)
+    return default if raw == "" else int(raw)
+
+
+def _env_float(name: str, default: float) -> float:
+    raw = _env(name)
+    return default if raw == "" else float(raw)
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw = _env(name)
+    if raw == "":
+        return default
+    return raw.lower() in {"1", "true", "yes", "y", "on"}
+
+
+def _env_symbols(name: str, default: str) -> tuple[str, ...]:
+    raw = _env(name, default)
+    symbols = tuple(s.strip().upper() for s in raw.split(",") if s.strip())
+    return symbols or (default,)
+
+
+@dataclass(frozen=True)
+class Settings:
+    """Immutable bot settings.
+
+    ``mt5_password`` is excluded from ``repr`` so a stray log line can never
+    print the account password.
+    """
+
+    mt5_login: int | None = None
+    mt5_password: str = field(default="", repr=False)
+    mt5_server: str = ""
+    mt5_path: str = ""
+    mt5_portable: bool = False
+    mt5_timeout_ms: int = 60_000
+    mt5_connect_retries: int = 3
+
+    symbols: tuple[str, ...] = ("BTCUSD",)
+    timeframe: str = "M15"
+    history_candles: int = 400
+
+    rsi_period: int = 7
+    rsi_oversold: float = 30.0
+    rsi_overbought: float = 70.0
+    atr_period: int = 14
+    use_closed_candles: bool = True
+
+    base_lot: float = 0.01
+    martingale_mult: float = 1.6
+    max_levels: int = 6
+    grid_step_atr: float = 0.75
+    grid_step_min_points: float = 0.0
+
+    basket_tp_atr: float = 0.15
+    basket_tp_min_points: float = 0.0
+    basket_tp_spread_mult: float = 1.5
+    tp_update_tolerance_points: float = 20.0
+
+    max_daily_drawdown: float = 30.0
+    max_total_volume: float = 0.50
+    max_spread_points: float = 0.0
+    free_margin_buffer: float = 0.50
+    breaker_close_scope: str = "all"
+
+    magic: int = 20_261_205
+    deviation: int = 30
+    dry_run: bool = True
+
+    state_file: str = "state.json"
+    log_file: str = "logs/flipper.log"
+    log_level: str = "INFO"
+    chart_candles: int = 120
+    loop_interval: int = 60
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        login_raw = _env("MT5_LOGIN")
+        settings = cls(
+            mt5_login=int(login_raw) if login_raw else None,
+            mt5_password=_env("MT5_PASSWORD"),
+            mt5_server=_env("MT5_SERVER"),
+            mt5_path=_env("MT5_PATH"),
+            mt5_portable=_env_bool("MT5_PORTABLE", False),
+            mt5_timeout_ms=_env_int("MT5_TIMEOUT_MS", 60_000),
+            mt5_connect_retries=_env_int("MT5_CONNECT_RETRIES", 3),
+            symbols=_env_symbols("SYMBOLS", "BTCUSD"),
+            timeframe=_env("TIMEFRAME", "M15").upper(),
+            history_candles=_env_int("HISTORY_CANDLES", 400),
+            rsi_period=_env_int("RSI_PERIOD", 7),
+            rsi_oversold=_env_float("RSI_OVERSOLD", 30.0),
+            rsi_overbought=_env_float("RSI_OVERBOUGHT", 70.0),
+            atr_period=_env_int("ATR_PERIOD", 14),
+            use_closed_candles=_env_bool("SIGNAL_ON_CLOSED_CANDLES", True),
+            base_lot=_env_float("BASE_LOT", 0.01),
+            martingale_mult=_env_float("MARTINGALE_MULT", 1.6),
+            max_levels=_env_int("MAX_LEVELS", 6),
+            grid_step_atr=_env_float("GRID_STEP_ATR", 0.75),
+            grid_step_min_points=_env_float("GRID_STEP_MIN_POINTS", 0.0),
+            basket_tp_atr=_env_float("BASKET_TP_ATR", 0.15),
+            basket_tp_min_points=_env_float("BASKET_TP_MIN_POINTS", 0.0),
+            basket_tp_spread_mult=_env_float("BASKET_TP_SPREAD_MULT", 1.5),
+            tp_update_tolerance_points=_env_float(
+                "TP_UPDATE_TOLERANCE_POINTS", 20.0
+            ),
+            max_daily_drawdown=_env_float("MAX_DAILY_DRAWDOWN", 30.0),
+            max_total_volume=_env_float("MAX_TOTAL_VOLUME", 0.50),
+            max_spread_points=_env_float("MAX_SPREAD_POINTS", 0.0),
+            free_margin_buffer=_env_float("FREE_MARGIN_BUFFER", 0.50),
+            breaker_close_scope=_env("BREAKER_CLOSE_SCOPE", "all").lower(),
+            magic=_env_int("MAGIC", 20_261_205),
+            deviation=_env_int("DEVIATION", 30),
+            dry_run=_env_bool("DRY_RUN", True),
+            state_file=_env("STATE_FILE", "state.json"),
+            log_file=_env("LOG_FILE", "logs/flipper.log"),
+            log_level=_env("LOG_LEVEL", "INFO").upper(),
+            chart_candles=_env_int("CHART_CANDLES", 120),
+            loop_interval=_env_int("LOOP_INTERVAL", 60),
+        )
+        return settings
+
+    def with_overrides(self, **kwargs) -> "Settings":
+        return replace(self, **kwargs)
+
+    def validate(self, require_credentials: bool = True) -> None:
+        errors: list[str] = []
+
+        if self.timeframe not in VALID_TIMEFRAMES:
+            errors.append(
+                f"TIMEFRAME must be one of {sorted(VALID_TIMEFRAMES)}, got {self.timeframe!r}"
+            )
+        if not self.symbols:
+            errors.append("SYMBOLS must contain at least one symbol")
+        if self.history_candles < 50:
+            errors.append("HISTORY_CANDLES must be at least 50")
+        if self.rsi_period < 2:
+            errors.append("RSI_PERIOD must be at least 2")
+        if not 0 < self.rsi_oversold < 50:
+            errors.append("RSI_OVERSOLD must be between 0 and 50")
+        if not 50 < self.rsi_overbought < 100:
+            errors.append("RSI_OVERBOUGHT must be between 50 and 100")
+        if self.atr_period < 2:
+            errors.append("ATR_PERIOD must be at least 2")
+        if self.base_lot <= 0:
+            errors.append("BASE_LOT must be positive")
+        if self.martingale_mult <= 1:
+            errors.append("MARTINGALE_MULT must be greater than 1")
+        if self.max_levels < 1:
+            errors.append("MAX_LEVELS must be at least 1")
+        if self.grid_step_atr <= 0 and self.grid_step_min_points <= 0:
+            errors.append("Set GRID_STEP_ATR or GRID_STEP_MIN_POINTS above zero")
+        if self.basket_tp_atr <= 0 and self.basket_tp_min_points <= 0:
+            errors.append("Set BASKET_TP_ATR or BASKET_TP_MIN_POINTS above zero")
+        if not 0 < self.max_daily_drawdown <= 100:
+            errors.append("MAX_DAILY_DRAWDOWN must be in (0, 100]")
+        if self.max_total_volume <= 0:
+            errors.append("MAX_TOTAL_VOLUME must be positive")
+        if self.max_total_volume < self.base_lot:
+            errors.append("MAX_TOTAL_VOLUME must be at least BASE_LOT")
+        if self.breaker_close_scope not in {"all", "bot"}:
+            errors.append("BREAKER_CLOSE_SCOPE must be 'all' or 'bot'")
+        if self.free_margin_buffer < 0:
+            errors.append("FREE_MARGIN_BUFFER cannot be negative")
+        if self.chart_candles < 10:
+            errors.append("CHART_CANDLES must be at least 10")
+
+        if require_credentials:
+            if not self.mt5_login:
+                errors.append("MT5_LOGIN is required")
+            elif self.mt5_login <= 0:
+                errors.append("MT5_LOGIN must be a positive integer")
+            if not self.mt5_password:
+                errors.append("MT5_PASSWORD is required")
+            if not self.mt5_server:
+                errors.append("MT5_SERVER is required")
+
+        if errors:
+            raise ValueError("Invalid configuration: " + "; ".join(errors))
+
+    def public_snapshot(self) -> dict:
+        """A credential-free view safe to write into state.json."""
+
+        return {
+            "symbols": list(self.symbols),
+            "timeframe": self.timeframe,
+            "rsi_period": self.rsi_period,
+            "rsi_oversold": self.rsi_oversold,
+            "rsi_overbought": self.rsi_overbought,
+            "atr_period": self.atr_period,
+            "use_closed_candles": self.use_closed_candles,
+            "base_lot": self.base_lot,
+            "martingale_mult": self.martingale_mult,
+            "max_levels": self.max_levels,
+            "grid_step_atr": self.grid_step_atr,
+            "grid_step_min_points": self.grid_step_min_points,
+            "basket_tp_atr": self.basket_tp_atr,
+            "basket_tp_min_points": self.basket_tp_min_points,
+            "max_daily_drawdown": self.max_daily_drawdown,
+            "max_total_volume": self.max_total_volume,
+            "breaker_close_scope": self.breaker_close_scope,
+            "magic": self.magic,
+            "dry_run": self.dry_run,
+        }
+
+
+def parse_symbols(raw: str | Iterable[str]) -> tuple[str, ...]:
+    if isinstance(raw, str):
+        values = raw.split(",")
+    else:
+        values = list(raw)
+    cleaned = tuple(str(v).strip().upper() for v in values if str(v).strip())
+    return cleaned
