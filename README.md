@@ -418,11 +418,25 @@ Open the URL, enter the master password, and the control room loads.
 
 ### Deploy to Streamlit Community Cloud
 
-1. Point Streamlit Cloud at the repository.
-2. Main file: `dashboard.py`.
-3. Python: `3.11`.
-4. Paste the same TOML into the app's Secrets panel.
-5. Never set `FLIPPER_DEV_NO_AUTH` in the cloud.
+1. Sign in at <https://share.streamlit.io> with the GitHub account that owns
+   this repository. Grant the `repo` OAuth scope so Streamlit can read the
+   private repository.
+2. Create app -> **Yup, I have an app**.
+3. Repository: `mwendajames030-wq/ultimate-flipper-bot`
+4. Branch: `main`
+5. Main file: `dashboard.py`
+6. Choose a custom subdomain, for example `ultimate-flipper`.
+7. Open **Advanced settings** -> Python `3.11` or `3.12`.
+8. Paste the full contents of `.streamlit/secrets.toml` into the Secrets panel.
+   Keep the `[auth]`, `[github]` and `[branding]` sections.
+9. Deploy and wait for the build.
+10. In GitHub repo **Settings -> Secrets and variables -> Actions -> Variables**,
+    add `DASHBOARD_URL` with the final `https://....streamlit.app` URL.
+
+The `.github/workflows/keepalive.yml` workflow visits the app every 6 hours.
+Community Cloud hibernates apps after 12 hours without traffic, so the ping
+keeps the dashboard awake even when Termux is closed. You can also use
+UptimeRobot as a second monitor.
 
 The dashboard reads `state.json` from GitHub, so it works from anywhere. It
 does not need MT5 installed.
