@@ -68,6 +68,26 @@ class RiskTests(unittest.TestCase):
         self.assertEqual(updated.peak_equity, 11_000.0)
         self.assertAlmostEqual(updated.drawdown_pct, 5.0)
 
+    def test_daily_bursts_round_trip(self):
+        daily = DailyState(
+            date="2026-12-05",
+            start_equity=10_000.0,
+            peak_equity=10_000.0,
+            bursts=3,
+        )
+        restored = DailyState.from_dict(daily.to_dict(), 9_500.0)
+        self.assertEqual(restored.bursts, 3)
+
+    def test_new_day_resets_bursts(self):
+        daily = DailyState(
+            date="2026-12-04",
+            start_equity=10_000.0,
+            peak_equity=10_000.0,
+            bursts=4,
+        )
+        rolled = self.manager.roll(daily, 8_000.0, self.now)
+        self.assertEqual(rolled.bursts, 0)
+
     def test_halt_sets_timestamp(self):
         daily = DailyState(
             date="2026-12-05", start_equity=10_000.0, peak_equity=10_000.0

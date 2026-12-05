@@ -101,6 +101,13 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("BASKET_RISK_ATR", env)
         self.assertIn("BASKET_TP_LADDER_ATR", env)
         self.assertIn("MAX_GLOBAL_VOLUME", env)
+        self.assertIn("RSI_PERIOD", env)
+        self.assertIn("ATR_PERIOD", env)
+        self.assertIn("CONFIRM_REVERSAL", env)
+        self.assertIn("TREND_TIMEFRAME", env)
+        self.assertIn("TREND_EMA_PERIOD", env)
+        self.assertIn("MAX_BURSTS_PER_DAY", env)
+        self.assertIn("DEVIATION", env)
 
     def test_restarts_stream_after_check(self):
         step = self._step("Restart continuous stream after check")

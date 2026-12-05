@@ -13,7 +13,7 @@ execution path, and a password-protected Streamlit control room.
 - **Control:** dashboard reads `state.json`, shows equity, baskets, positions,
   BITCOIN candles and RSI, and dispatches the workflow with credentials or
   repository secrets.
-- **Local proof:** deterministic simulator and 91 unit tests, no Windows needed.
+- **Local proof:** deterministic simulator and 98 unit tests, no Windows needed.
 
 ---
 
@@ -66,7 +66,7 @@ ultimate-flipper-bot/
 │   └── state_store.py       # atomic JSON state
 ├── scripts/generate_auth.py # bcrypt master password + cookie key
 ├── strategy/engine.py       # RSI signal
-├── tests/                   # 91 tests
+├── tests/                   # 98 tests
 ├── config.py                # environment settings
 ├── dashboard.py             # Streamlit control room
 ├── main.py                  # --once / --check / --simulate / loop
@@ -182,6 +182,54 @@ The account must be a **hedging** account. On a netting account MT5 merges
 same-symbol positions and independent baskets cannot exist as separate tickets.
 The bot reads `margin_mode` from MT5 and automatically limits a netting account
 to one basket per symbol instead of firing a burst.
+
+### Clean 1-minute mode
+
+A raw M15 strategy dropped onto M1 is noisy. The clean M1 configuration adds
+four filters:
+
+- **Higher-timeframe trend filter.** M1 signal, M15 EMA50 direction check. BUY
+  only when M15 price is above the EMA, SELL only when it is below.
+- **Reversal confirmation.** The RSI must turn up for a BUY or down for a SELL.
+  The bot does not catch a falling knife.
+- **Daily burst cap.** `MAX_BURSTS_PER_DAY` stops the engine after a fixed
+  number of new bursts, even if the signal keeps firing.
+- **Session and spread guards.** `TRADE_HOURS_UTC` and `MAX_SPREAD_POINTS`
+  reject thin or out-of-hours entries.
+
+Use this preset for M1:
+
+```env
+TIMEFRAME=M1
+HISTORY_CANDLES=400
+RSI_PERIOD=14
+RSI_OVERSOLD=20
+RSI_OVERBOUGHT=80
+ATR_PERIOD=14
+CONFIRM_REVERSAL=true
+TREND_TIMEFRAME=M15
+TREND_EMA_PERIOD=50
+TRADE_HOURS_UTC=0-24
+MAX_BURSTS_PER_DAY=6
+
+MAX_LEVELS=3
+MARTINGALE_MULT=1.3
+GRID_STEP_ATR=1.25
+BASKET_TP_ATR=0.50
+BASKET_TP_SPREAD_MULT=3.0
+BASKET_TP_LADDER_ATR=0.20
+SIGNAL_RISK_PERCENT=3
+BASKET_RISK_ATR=1.0
+MAX_BASKETS_PER_SYMBOL=15
+MAX_GLOBAL_VOLUME=0.15
+MAX_DAILY_DRAWDOWN=15
+MAX_SPREAD_POINTS=3000
+DEVIATION=500
+```
+
+`TRADE_HOURS_UTC=0-24` is a 24-hour window. Set `7-21` to trade only the
+London and New York sessions. Leave `TREND_TIMEFRAME` blank to disable the
+trend filter, or set `CONFIRM_REVERSAL=false` to enter at the raw RSI extreme.
 
 ### Basket take profit
 
@@ -317,6 +365,15 @@ workflow.
 | `ENTRY_MODE` | `signal` | `signal` uses 30/70; `always` keeps a basket burst active |
 | `BASE_LOT` | `0.01` | first level |
 | `MARTINGALE_MULT` | `1.6` | grid multiplier |
+| `TIMEFRAME` | `M15` | signal timeframe; use `M1` for scalping |
+| `HISTORY_CANDLES` | `400` | candles loaded for indicators |
+| `RSI_PERIOD` | `7` | RSI lookback |
+| `ATR_PERIOD` | `14` | ATR lookback |
+| `CONFIRM_REVERSAL` | `false` | require RSI to turn before entry |
+| `TREND_TIMEFRAME` | blank | higher timeframe for the EMA trend filter |
+| `TREND_EMA_PERIOD` | `50` | EMA period on the trend timeframe |
+| `TRADE_HOURS_UTC` | blank | entry window, for example `7-21` |
+| `MAX_BURSTS_PER_DAY` | `0` | daily burst cap; `0` means no cap |
 | `MAX_LEVELS` | `6` | maximum grid levels per basket |
 | `MAX_BASKETS_PER_SYMBOL` | `100` | hard ceiling for independent baskets |
 | `SIGNAL_RISK_PERCENT` | `10` | percent of equity risked per signal burst |
@@ -328,6 +385,8 @@ workflow.
 | `MAX_DAILY_DRAWDOWN` | `30` | percent |
 | `MAX_TOTAL_VOLUME` | `0.5` | lots per basket |
 | `MAX_GLOBAL_VOLUME` | `0.5` | lots across every bot basket |
+| `MAX_SPREAD_POINTS` | `0` | spread ceiling; `0` disables the guard |
+| `DEVIATION` | `30` | maximum market-order slippage in points |
 | `MAX_SPREAD_POINTS` | `0` | 0 disables |
 | `BREAKER_CLOSE_SCOPE` | `all` | `all` or `bot` |
 | `MAGIC` | `20261205` | bot position tag |

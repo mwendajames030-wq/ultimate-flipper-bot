@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Sequence
 
 from config import Settings
-from core.indicators import atr_series, last_valid, rsi_series
+from core.indicators import atr_series, ema_series, last_valid, rsi_series
 from core.models import Candle
 
 
@@ -34,7 +34,11 @@ class FlipperStrategy:
     def __init__(self, settings: Settings):
         self.settings = settings
 
-    def evaluate(self, candles: Sequence[Candle]) -> Signal:
+    def evaluate(
+        self,
+        candles: Sequence[Candle],
+        trend_candles: Sequence[Candle] | None = None,
+    ) -> Signal:
         # MT5 returns the still-forming bar as the last element.  Trading the
         # previous closed bar keeps the signal stable across a 15-minute cron.
         series = candles
@@ -78,6 +82,50 @@ class FlipperStrategy:
         else:
             direction = None
             reason = f"RSI {rsi:.2f} inside neutral band"
+
+        if direction and self.settings.confirm_reversal:
+            previous = last_valid(
+                rsi_series(closes[:-1], self.settings.rsi_period)
+            )
+            turning = previous is not None and (
+                (direction == "BUY" and rsi > previous)
+                or (direction == "SELL" and rsi < previous)
+            )
+            if not turning:
+                reason = (
+                    f"RSI {rsi:.2f} extreme but not turning "
+                    f"{'up' if direction == 'BUY' else 'down'}"
+                )
+                direction = None
+
+        if direction and self.settings.trend_timeframe:
+            trend_series = list(trend_candles or [])
+            if self.settings.use_closed_candles and len(trend_series) > 1:
+                trend_series = trend_series[:-1]
+            trend_closes = [candle.close for candle in trend_series]
+            trend_ema = last_valid(
+                ema_series(trend_closes, self.settings.trend_ema_period)
+            )
+            if trend_ema is None or not trend_closes:
+                reason = (
+                    f"{self.settings.trend_timeframe} trend filter "
+                    "warm-up incomplete"
+                )
+                direction = None
+            else:
+                trend_price = trend_closes[-1]
+                aligned = (
+                    (direction == "BUY" and trend_price >= trend_ema)
+                    or (direction == "SELL" and trend_price <= trend_ema)
+                )
+                if not aligned:
+                    reason = (
+                        f"{self.settings.trend_timeframe} trend filter "
+                        f"EMA{self.settings.trend_ema_period}: price "
+                        f"{trend_price:.2f} is on the wrong side of "
+                        f"{trend_ema:.2f}"
+                    )
+                    direction = None
 
         return Signal(
             direction=direction,

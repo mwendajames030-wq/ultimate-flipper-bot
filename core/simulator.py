@@ -154,7 +154,12 @@ class SimulatedMT5Client:
     def ensure_symbol(self, symbol: str) -> None:
         return None
 
-    def get_rates(self, symbol: str, count: int | None = None) -> list[Candle]:
+    def get_rates(
+        self,
+        symbol: str,
+        count: int | None = None,
+        timeframe: str | None = None,
+    ) -> list[Candle]:
         count = count or self.settings.history_candles
         return list(self.candles[: self.index + 1][-count:])
 

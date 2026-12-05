@@ -250,17 +250,23 @@ class MT5Client:
     # ------------------------------------------------------------------
     # Market data
     # ------------------------------------------------------------------
-    def timeframe(self) -> int:
-        name = TIMEFRAME_NAMES.get(self.settings.timeframe.upper())
-        if not name or not hasattr(self.mt5, name):
-            raise MT5DataError(f"Unsupported timeframe: {self.settings.timeframe}")
-        return int(getattr(self.mt5, name))
+    def timeframe(self, name: str | None = None) -> int:
+        label = (name or self.settings.timeframe).upper()
+        attribute = TIMEFRAME_NAMES.get(label)
+        if not attribute or not hasattr(self.mt5, attribute):
+            raise MT5DataError(f"Unsupported timeframe: {label}")
+        return int(getattr(self.mt5, attribute))
 
     def get_rates(
-        self, symbol: str, count: int | None = None
+        self,
+        symbol: str,
+        count: int | None = None,
+        timeframe: str | None = None,
     ) -> list[Candle]:
         count = count or self.settings.history_candles
-        rates = self.mt5.copy_rates_from_pos(symbol, self.timeframe(), 0, count)
+        rates = self.mt5.copy_rates_from_pos(
+            symbol, self.timeframe(timeframe), 0, count
+        )
         if rates is None:
             raise MT5DataError(
                 f"copy_rates_from_pos({symbol}) failed: {self.mt5.last_error()}"

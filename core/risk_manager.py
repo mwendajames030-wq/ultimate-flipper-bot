@@ -31,6 +31,7 @@ class DailyState:
     halted: bool = False
     halt_reason: str = ""
     halt_time: str | None = None
+    bursts: int = 0
 
     @classmethod
     def from_dict(cls, raw: dict | None, equity: float = 0.0) -> "DailyState":
@@ -44,6 +45,7 @@ class DailyState:
             halted=bool(raw.get("halted", False)),
             halt_reason=str(raw.get("halt_reason") or ""),
             halt_time=raw.get("halt_time") or None,
+            bursts=int(raw.get("bursts") or 0),
         )
 
     def to_dict(self) -> dict:
@@ -55,6 +57,7 @@ class DailyState:
             "halted": self.halted,
             "halt_reason": self.halt_reason,
             "halt_time": self.halt_time,
+            "bursts": self.bursts,
         }
 
 

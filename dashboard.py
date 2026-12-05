@@ -959,6 +959,8 @@ st.sidebar.caption(
     f"Symbols: {', '.join(config.get('symbols') or ['BITCOIN'])}  \n"
     f"Timeframe: {config.get('timeframe', 'M15')}  \n"
     f"Entry mode: {config.get('entry_mode', 'signal')}  \n"
+    f"Reversal confirm: {config.get('confirm_reversal', False)}  \n"
+    f"Trend filter: {config.get('trend_timeframe') or 'off'}  \n"
     f"Base lot: {config.get('base_lot', '-')}  \n"
     f"Max levels: {config.get('max_levels', '-')}  \n"
     f"Max baskets: {config.get('max_baskets_per_symbol', '-')}  \n"

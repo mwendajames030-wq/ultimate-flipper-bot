@@ -73,6 +73,14 @@ class Settings:
     atr_period: int = 14
     use_closed_candles: bool = True
 
+    # Cleaner entries: confirm the RSI turn, require the higher-timeframe
+    # trend to agree, and optionally restrict trading to UTC hours.
+    confirm_reversal: bool = False
+    trend_timeframe: str = ""
+    trend_ema_period: int = 50
+    trade_hours_utc: str = ""
+    max_bursts_per_day: int = 0
+
     base_lot: float = 0.01
     martingale_mult: float = 1.6
     max_levels: int = 6
@@ -128,6 +136,11 @@ class Settings:
             entry_mode=_env("ENTRY_MODE", "signal").lower(),
             atr_period=_env_int("ATR_PERIOD", 14),
             use_closed_candles=_env_bool("SIGNAL_ON_CLOSED_CANDLES", True),
+            confirm_reversal=_env_bool("CONFIRM_REVERSAL", False),
+            trend_timeframe=_env("TREND_TIMEFRAME", "").upper(),
+            trend_ema_period=_env_int("TREND_EMA_PERIOD", 50),
+            trade_hours_utc=_env("TRADE_HOURS_UTC", ""),
+            max_bursts_per_day=_env_int("MAX_BURSTS_PER_DAY", 0),
             base_lot=_env_float("BASE_LOT", 0.01),
             martingale_mult=_env_float("MARTINGALE_MULT", 1.6),
             max_levels=_env_int("MAX_LEVELS", 6),
@@ -184,6 +197,31 @@ class Settings:
             errors.append("ENTRY_MODE must be 'signal' or 'always'")
         if self.atr_period < 2:
             errors.append("ATR_PERIOD must be at least 2")
+        if self.trend_timeframe and self.trend_timeframe not in VALID_TIMEFRAMES:
+            errors.append(
+                f"TREND_TIMEFRAME must be blank or one of "
+                f"{sorted(VALID_TIMEFRAMES)}, got {self.trend_timeframe!r}"
+            )
+        if self.trend_ema_period < 2:
+            errors.append("TREND_EMA_PERIOD must be at least 2")
+        if self.max_bursts_per_day < 0:
+            errors.append("MAX_BURSTS_PER_DAY cannot be negative")
+        if self.trade_hours_utc:
+            parts = self.trade_hours_utc.split("-")
+            valid_hours = False
+            if len(parts) == 2:
+                try:
+                    start_hour, end_hour = (int(part) for part in parts)
+                    valid_hours = (
+                        0 <= start_hour <= 23 and 0 <= end_hour <= 24
+                    )
+                except ValueError:
+                    valid_hours = False
+            if not valid_hours:
+                errors.append(
+                    "TRADE_HOURS_UTC must be blank or HH-HH in UTC, "
+                    "for example 7-21"
+                )
         if self.base_lot <= 0:
             errors.append("BASE_LOT must be positive")
         if self.martingale_mult < 1:
@@ -244,6 +282,11 @@ class Settings:
             "entry_mode": self.entry_mode,
             "atr_period": self.atr_period,
             "use_closed_candles": self.use_closed_candles,
+            "confirm_reversal": self.confirm_reversal,
+            "trend_timeframe": self.trend_timeframe,
+            "trend_ema_period": self.trend_ema_period,
+            "trade_hours_utc": self.trade_hours_utc,
+            "max_bursts_per_day": self.max_bursts_per_day,
             "base_lot": self.base_lot,
             "martingale_mult": self.martingale_mult,
             "max_levels": self.max_levels,

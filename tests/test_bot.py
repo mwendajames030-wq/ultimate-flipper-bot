@@ -164,6 +164,31 @@ class BotSimulationTests(unittest.TestCase):
             )
         )
 
+    def test_daily_burst_cap_blocks_new_entries(self):
+        settings = make_settings(self.state_path).with_overrides(
+            max_bursts_per_day=1,
+        )
+        settings.validate(require_credentials=False)
+        state = default_state()
+        state["daily"]["date"] = utc_date()
+        state["daily"]["start_equity"] = 10_000.0
+        state["daily"]["peak_equity"] = 10_000.0
+        state["daily"]["bursts"] = 1
+        self.store.save(state)
+        sim = SimulatedMT5Client(settings, self.logger, start_index=211)
+        bot = FlipperBot(settings, sim, self.store, self.logger, mode="simulate")
+
+        result = bot.run_once()
+
+        self.assertEqual(sim.positions, [])
+        self.assertTrue(
+            any(
+                action["action"] == "entry_skip"
+                and action.get("reason") == "daily burst cap reached"
+                for action in result["actions"]
+            )
+        )
+
     def test_dry_run_places_no_orders(self):
         settings = make_settings(self.state_path, dry_run=True)
         settings.validate(require_credentials=False)

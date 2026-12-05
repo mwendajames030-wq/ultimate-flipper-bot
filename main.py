@@ -13,6 +13,7 @@ import logging
 import os
 import sys
 import time
+from datetime import datetime, timezone
 from typing import Any, Sequence
 
 from config import Settings, parse_symbols
@@ -295,7 +296,8 @@ class FlipperBot:
                     candles = self.client.get_rates(
                         symbol, self.settings.history_candles
                     )
-                    signal = self.strategy.evaluate(candles)
+                    trend_candles = self._trend_candles(symbol)
+                    signal = self.strategy.evaluate(candles, trend_candles)
                     tick = self.client.get_tick(symbol)
                     info = self.client.get_symbol_info(symbol)
                     positions = self.client.get_positions(symbol=symbol)
@@ -351,7 +353,8 @@ class FlipperBot:
         actions: list[dict],
     ) -> dict:
         candles = self.client.get_rates(symbol, self.settings.history_candles)
-        signal = self.strategy.evaluate(candles)
+        trend_candles = self._trend_candles(symbol)
+        signal = self.strategy.evaluate(candles, trend_candles)
         tick = self.client.get_tick(symbol)
         info = self.client.get_symbol_info(symbol)
         symbol_baskets = self.baskets.baskets_for_symbol(baskets, symbol)
@@ -444,7 +447,15 @@ class FlipperBot:
             entry_price = (
                 tick.ask if signal.direction == "BUY" else tick.bid
             )
-            if not self._spread_ok(tick, info):
+            if not self._session_ok():
+                record(
+                    actions,
+                    "entry_skip",
+                    symbol=symbol,
+                    reason="outside TRADE_HOURS_UTC",
+                    hour_utc=datetime.now(timezone.utc).hour,
+                )
+            elif not self._spread_ok(tick, info):
                 record(
                     actions,
                     "entry_skip",
@@ -507,6 +518,20 @@ class FlipperBot:
                 "entry_skip",
                 symbol=symbol,
                 reason="base lot exceeds MAX_TOTAL_VOLUME",
+            )
+            return
+
+        if (
+            self.settings.max_bursts_per_day > 0
+            and daily.bursts >= self.settings.max_bursts_per_day
+        ):
+            record(
+                actions,
+                "entry_skip",
+                symbol=symbol,
+                reason="daily burst cap reached",
+                bursts=daily.bursts,
+                limit=self.settings.max_bursts_per_day,
             )
             return
 
@@ -632,6 +657,16 @@ class FlipperBot:
             )
 
         if opened:
+            daily.bursts += 1
+            record(
+                actions,
+                "burst_opened",
+                symbol=symbol,
+                direction=direction,
+                baskets=opened,
+                day_bursts=daily.bursts,
+                limit=self.settings.max_bursts_per_day,
+            )
             self._rebalance_after_fill(symbol, signal.atr, actions)
 
     def _update_basket_tp(
@@ -746,6 +781,33 @@ class FlipperBot:
             fill_price=round(result.price, 5),
         )
         return result
+
+    def _trend_candles(self, symbol: str):
+        if not self.settings.trend_timeframe:
+            return None
+        count = max(
+            self.settings.history_candles,
+            self.settings.trend_ema_period * 4,
+        )
+        return self.client.get_rates(
+            symbol,
+            count,
+            timeframe=self.settings.trend_timeframe,
+        )
+
+    def _session_ok(self) -> bool:
+        window = self.settings.trade_hours_utc
+        if not window:
+            return True
+        start_text, end_text = window.split("-")
+        start_hour = int(start_text)
+        end_hour = int(end_text)
+        hour = datetime.now(timezone.utc).hour
+        if start_hour == end_hour or (start_hour == 0 and end_hour == 24):
+            return True
+        if start_hour < end_hour:
+            return start_hour <= hour < end_hour
+        return hour >= start_hour or hour < end_hour
 
     def _spread_ok(self, tick: Tick, info: SymbolInfo) -> bool:
         if self.settings.max_spread_points <= 0:

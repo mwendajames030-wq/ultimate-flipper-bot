@@ -89,6 +89,14 @@ jobs:
       DRY_RUN: ${{ inputs.dry_run || vars.DRY_RUN || 'false' }}
       SYMBOLS: ${{ inputs.symbols || vars.SYMBOLS || 'BITCOIN' }}
       TIMEFRAME: ${{ vars.TIMEFRAME || 'M15' }}
+      HISTORY_CANDLES: ${{ vars.HISTORY_CANDLES || '400' }}
+      RSI_PERIOD: ${{ vars.RSI_PERIOD || '7' }}
+      ATR_PERIOD: ${{ vars.ATR_PERIOD || '14' }}
+      CONFIRM_REVERSAL: ${{ vars.CONFIRM_REVERSAL || 'false' }}
+      TREND_TIMEFRAME: ${{ vars.TREND_TIMEFRAME || '' }}
+      TREND_EMA_PERIOD: ${{ vars.TREND_EMA_PERIOD || '50' }}
+      TRADE_HOURS_UTC: ${{ vars.TRADE_HOURS_UTC || '' }}
+      MAX_BURSTS_PER_DAY: ${{ vars.MAX_BURSTS_PER_DAY || '0' }}
       BASE_LOT: ${{ vars.BASE_LOT || '0.01' }}
       MARTINGALE_MULT: ${{ vars.MARTINGALE_MULT || '1.6' }}
       MAX_LEVELS: ${{ vars.MAX_LEVELS || '6' }}
@@ -108,6 +116,7 @@ jobs:
       MAX_DAILY_DRAWDOWN: ${{ vars.MAX_DAILY_DRAWDOWN || '30' }}
       MAX_TOTAL_VOLUME: ${{ vars.MAX_TOTAL_VOLUME || '0.5' }}
       MAX_SPREAD_POINTS: ${{ vars.MAX_SPREAD_POINTS || '0' }}
+      DEVIATION: ${{ vars.DEVIATION || '30' }}
       BREAKER_CLOSE_SCOPE: ${{ vars.BREAKER_CLOSE_SCOPE || 'all' }}
       MAGIC: ${{ vars.MAGIC || '20261205' }}
 

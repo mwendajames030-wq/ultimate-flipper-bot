@@ -89,6 +89,55 @@ class IndicatorTests(unittest.TestCase):
         signal = strategy.evaluate(candles_from_closes([100.0 + i for i in range(40)]))
         self.assertEqual(signal.direction, "SELL")
 
+    def test_confirmation_blocks_falling_knife(self):
+        settings = Settings(
+            rsi_period=7, atr_period=14, confirm_reversal=True
+        )
+        strategy = FlipperStrategy(settings)
+        signal = strategy.evaluate(
+            candles_from_closes([200.0 - i for i in range(40)])
+        )
+        self.assertIsNone(signal.direction)
+        self.assertIn("not turning up", signal.reason)
+
+    def test_confirmation_allows_rsi_turn(self):
+        settings = Settings(
+            rsi_period=7, atr_period=14, confirm_reversal=True
+        )
+        strategy = FlipperStrategy(settings)
+        closes = [200.0 - i for i in range(40)] + [161.5, 162.5]
+        signal = strategy.evaluate(candles_from_closes(closes))
+        self.assertEqual(signal.direction, "BUY")
+
+    def test_trend_filter_blocks_counter_trend_buy(self):
+        settings = Settings(
+            rsi_period=7,
+            atr_period=14,
+            trend_timeframe="M15",
+            trend_ema_period=10,
+        )
+        strategy = FlipperStrategy(settings)
+        signal = strategy.evaluate(
+            candles_from_closes([200.0 - i for i in range(40)]),
+            candles_from_closes([200.0 - i for i in range(40)]),
+        )
+        self.assertIsNone(signal.direction)
+        self.assertIn("trend filter", signal.reason)
+
+    def test_trend_filter_allows_aligned_buy(self):
+        settings = Settings(
+            rsi_period=7,
+            atr_period=14,
+            trend_timeframe="M15",
+            trend_ema_period=10,
+        )
+        strategy = FlipperStrategy(settings)
+        signal = strategy.evaluate(
+            candles_from_closes([200.0 - i for i in range(40)]),
+            candles_from_closes([100.0 + i for i in range(40)]),
+        )
+        self.assertEqual(signal.direction, "BUY")
+
     def test_strategy_short_history(self):
         settings = Settings(rsi_period=7, atr_period=14)
         strategy = FlipperStrategy(settings)

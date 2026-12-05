@@ -30,6 +30,7 @@ def default_state() -> dict:
             "halted": False,
             "halt_reason": "",
             "halt_time": None,
+            "bursts": 0,
         },
         "baskets": [],
         "symbols": {},
