@@ -1,8 +1,21 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-05T13:56:22+00:00",
+  "updated_at": "2026-12-05T14:08:17+00:00",
   "mode": "live",
-  "account": {},
+  "account": {
+    "login": "****1373",
+    "server": "FxPro-MT5 Demo",
+    "balance": 430.28,
+    "equity": 430.28,
+    "margin": 0.0,
+    "margin_free": 430.28,
+    "margin_level": 0.0,
+    "profit": 0.0,
+    "currency": "USD",
+    "leverage": 10000,
+    "company": "FxPro Markets Ltd.",
+    "name": "Sabina Kajuju"
+  },
   "daily": {
     "date": "",
     "start_equity": 0.0,
@@ -31,26 +44,74 @@
       "action": "check",
       "ok": false,
       "error": "copy_rates_from_pos(BTCUSD) failed: (-1, 'Terminal: Call failed')"
+    },
+    {
+      "time": "2026-12-05T14:08:17+00:00",
+      "action": "check",
+      "ok": true,
+      "error": null
     }
   ],
-  "history": [],
+  "history": [
+    {
+      "time": "2026-12-05T14:08:17+00:00",
+      "equity": 430.28,
+      "balance": 430.28,
+      "drawdown_pct": 0.0
+    }
+  ],
   "last_run": {
-    "status": "error",
+    "status": "warning",
     "kind": "check",
-    "error": "copy_rates_from_pos(BTCUSD) failed: (-1, 'Terminal: Call failed')",
-    "errors": [],
-    "started_at": "2026-12-05T13:56:22+00:00",
-    "finished_at": "2026-12-05T13:56:22+00:00",
+    "error": null,
+    "errors": [
+      {
+        "symbol": "BTCUSD",
+        "error": "copy_rates_from_pos(BTCUSD) failed: (-1, 'Terminal: Call failed')"
+      }
+    ],
+    "started_at": "2026-12-05T14:08:17+00:00",
+    "finished_at": "2026-12-05T14:08:17+00:00",
     "duration_ms": 16,
     "actions": 0
   },
   "check": {
-    "status": "error",
-    "error": "copy_rates_from_pos(BTCUSD) failed: (-1, 'Terminal: Call failed')",
-    "checked_at": "2026-12-05T13:56:22+00:00",
-    "account": {},
-    "terminal": {},
-    "symbols": {},
+    "status": "warning",
+    "error": null,
+    "errors": [
+      {
+        "symbol": "BTCUSD",
+        "error": "copy_rates_from_pos(BTCUSD) failed: (-1, 'Terminal: Call failed')"
+      }
+    ],
+    "checked_at": "2026-12-05T14:08:17+00:00",
+    "account": {
+      "login": "****1373",
+      "server": "FxPro-MT5 Demo",
+      "balance": 430.28,
+      "equity": 430.28,
+      "margin": 0.0,
+      "margin_free": 430.28,
+      "margin_level": 0.0,
+      "profit": 0.0,
+      "currency": "USD",
+      "leverage": 10000,
+      "company": "FxPro Markets Ltd.",
+      "name": "Sabina Kajuju"
+    },
+    "terminal": {
+      "connected": true,
+      "trade_allowed": true,
+      "tradeapi_disabled": false,
+      "build": 6380,
+      "path": "C:\\Program Files\\FxPro Markets MT5",
+      "data_path": "C:\\Users\\runneradmin\\AppData\\Roaming\\MetaQuotes\\Terminal\\5A08E185CE336B177334803F286A1E5F"
+    },
+    "symbols": {
+      "BTCUSD": {
+        "error": "copy_rates_from_pos(BTCUSD) failed: (-1, 'Terminal: Call failed')"
+      }
+    },
     "dry_run": true
   },
   "config": {}
