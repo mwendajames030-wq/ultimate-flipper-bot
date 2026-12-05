@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-05T12:36:02+00:00",
+  "updated_at": "2026-12-05T12:47:46+00:00",
   "mode": "live",
   "account": {},
   "daily": {
@@ -19,16 +19,33 @@
       "time": "2026-12-05T12:36:02+00:00",
       "action": "error",
       "error": "MT5 initialize failed after 3 attempts: (-10005, 'IPC timeout')"
+    },
+    {
+      "time": "2026-12-05T12:47:46+00:00",
+      "action": "check",
+      "ok": false,
+      "error": "MT5 initialize failed after 3 attempts: (-10005, 'IPC timeout')"
     }
   ],
   "history": [],
   "last_run": {
     "status": "error",
+    "kind": "check",
     "error": "MT5 initialize failed after 3 attempts: (-10005, 'IPC timeout')",
-    "started_at": "2026-12-05T12:32:34+00:00",
-    "finished_at": "2026-12-05T12:36:02+00:00",
-    "duration_ms": 208203
+    "errors": [],
+    "started_at": "2026-12-05T12:44:19+00:00",
+    "finished_at": "2026-12-05T12:47:46+00:00",
+    "duration_ms": 206952,
+    "actions": 0
   },
-  "check": {},
+  "check": {
+    "status": "error",
+    "error": "MT5 initialize failed after 3 attempts: (-10005, 'IPC timeout')",
+    "checked_at": "2026-12-05T12:47:46+00:00",
+    "account": {},
+    "terminal": {},
+    "symbols": {},
+    "dry_run": true
+  },
   "config": {}
 }
