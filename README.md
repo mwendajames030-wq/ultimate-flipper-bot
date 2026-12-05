@@ -22,11 +22,12 @@ execution path, and a password-protected Streamlit control room.
 Streamlit dashboard (dashboard.py)
   |  GitHub REST: workflow_dispatch + contents/state.json + actions/runs
   v
-GitHub Actions (mt5_bot.yml)  --  windows-latest, every 15 minutes
+GitHub Actions (mt5_bot.yml)  --  windows-latest, rolling 5h40m stream
   |  installs MT5, writes startup config, launches terminal
   v
-main.py --once
-  |  MetaTrader5 Python API
+main.py --max-seconds 20400
+  |  continuous 30-second scan loop
+  |  state pushed every 5 minutes by scripts/state_sync.py
   v
 MT5 terminal  ->  broker
   |
@@ -281,7 +282,7 @@ Settings -> Actions -> General -> Workflow permissions:
 Actions -> **MT5 Flipper Bot** -> Run workflow:
 
 - Leave credential fields blank to use repository secrets.
-- `dry_run` defaults to `true`.
+- `dry_run` defaults to `false` (live orders); switch it on to test.
 - `symbols` defaults to `BITCOIN` (the FxPro name for Bitcoin).
 - `action` defaults to `trade`. Set it to `check` to verify the login without
   placing an order.
@@ -290,39 +291,45 @@ Inputs are **not secret**. GitHub stores them in the workflow run event and
 they are visible to anyone who can read the repository. Use repository secrets
 for a funded account. The dashboard warns about this too.
 
-### Schedule
+### Continuous stream
 
-The workflow runs every 15 minutes:
+The workflow runs a rolling continuous stream instead of a one-shot every
+15 minutes:
 
 ```yaml
 schedule:
-  - cron: "*/15 * * * *"
+  - cron: "0 */5 * * *"   # a new 5-hour block every 5 hours
 ```
 
-GitHub cron is best-effort and can be delayed during busy periods. The
-`concurrency` group prevents overlapping trading runs.
+Each block runs `main.py` in a **30-second scan loop** for up to 5h40m. The
+next block replaces it, so the bot keeps trading through the day. The
+`concurrency` group cancels the old stream when a new block or a manual
+restart is dispatched.
+
+GitHub-hosted jobs have a hard **6-hour limit** and scheduled runs can be
+delayed. A rolling block is the closest continuous mode GitHub Actions allows.
+For zero-gap 24/7 execution, run `python main.py` on a Windows VPS or a
+self-hosted Windows runner.
+
+`scripts/state_sync.py` commits `state.json` every 5 minutes while the stream
+runs, so the dashboard stays current without waiting for the job to end.
 
 ---
 
-## Cost warning
+## Cost and visibility
 
-Windows runners bill at **2x** minutes. A run that installs MT5, waits for the
-terminal, trades and commits state takes roughly 3-6 minutes. At 96 runs/day:
+- **Public repository:** GitHub Actions is free, including Windows runners.
+  The catch is that the source and `state.json` are public. The dashboard
+  login and repository secrets still protect credentials.
+- **Private repository:** Windows runners bill at **2x** minutes. Continuous
+  operation is not free; use a Windows VPS or a self-hosted runner.
+- The bot's account name, balance, positions and actions appear in
+  `state.json`. If that must stay private, use a private repo plus a VPS.
 
-```
-96 runs x 5 min x 2 = 960 billed minutes/day
-```
-
-A private repository's free 2,000 minutes/month is exhausted in about two days.
-For a 15-minute schedule, use one of:
-
-- a **self-hosted Windows runner** with MT5 preinstalled (recommended),
-- a Windows VPS running `python main.py` on a loop,
-- a wider cron interval (for example every 1-4 hours),
-- a public repository if you accept that the code and state are public.
-
-For a self-hosted runner, remove or skip the MT5 install step and set
-`MT5_PATH` to the local terminal. The rest of the workflow works unchanged.
+Cheap Windows VPS options for true 24/7 (2026 pricing): Cloudzy around
+$7.48/mo for 2GB, Hyonix around $6.50/mo for 2GB with Windows included,
+VPS-Mart around $5.99/mo. A 2GB Windows server is enough for MT5 plus this
+Python bot.
 
 ---
 
@@ -655,7 +662,7 @@ Coverage:
 - Simulator positions marked to market
 - GitHub dispatch payload, base64 state decode, 404 handling, API errors
 - Workflow YAML: triggers, Windows runner, MT5 install, `Api=0`, masking,
-  `--once`, state persistence, artifacts, cleanup
+  continuous `--max-seconds`, live state sync, state persistence, artifacts, cleanup
 
 The test suite does not import `MetaTrader5`, `streamlit`, `plotly` or
 `streamlit-authenticator`.
@@ -669,9 +676,11 @@ The test suite does not import `MetaTrader5`, `streamlit`, `plotly` or
   a demo account first.
 - The dashboard is a control surface, not a broker. It cannot close a position
   directly; it dispatches the workflow, and the workflow trades.
-- `state.json` is committed to the repository. Keep the repository private.
-- The workflow installs MT5 on every hosted run. A self-hosted runner is the
-  practical choice for a 15-minute cadence.
+- `state.json` is committed to the repository. The repository is currently
+  public, so account name, balance, positions and actions are visible. Use a
+  private repo plus a VPS if that must stay private.
+- The workflow installs MT5 on every hosted block. A self-hosted Windows
+  runner removes that startup cost and the 6-hour job cap.
 - The simulator is deterministic for tests, not a backtest. It proves the
   plumbing and the basket math, not future profitability.
 - One basket per symbol is expected. If manual trades create the opposite

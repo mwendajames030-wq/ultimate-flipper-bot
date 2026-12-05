@@ -858,7 +858,7 @@ with st.sidebar.form("dispatch_form", clear_on_submit=False):
         "Symbols",
         value=",".join(config.get("symbols") or ["BITCOIN"]),
     )
-    dry_run = st.toggle("Dry run", value=True)
+    dry_run = st.toggle("Dry run", value=False)
     action_columns = st.columns(2)
     submitted = action_columns[0].form_submit_button(
         "Run bot", use_container_width=True

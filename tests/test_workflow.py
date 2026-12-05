@@ -35,18 +35,21 @@ class WorkflowTests(unittest.TestCase):
             "action",
             "rsi_oversold",
             "rsi_overbought",
+            "max_seconds",
         ):
             self.assertIn(key, inputs)
         self.assertEqual(
             triggers["workflow_dispatch"]["inputs"]["action"]["options"],
             ["trade", "check"],
         )
-        self.assertIn("*/15 * * * *", triggers["schedule"][0]["cron"])
+        self.assertIn("0 */5 * * *", triggers["schedule"][0]["cron"])
 
     def test_windows_runner_and_permissions(self):
         job = self.workflow["jobs"]["flip"]
         self.assertEqual(job["runs-on"], "windows-latest")
         self.assertEqual(self.workflow["permissions"]["contents"], "write")
+        self.assertEqual(self.workflow["permissions"]["actions"], "write")
+        self.assertEqual(job["timeout-minutes"], 360)
         self.assertIn("concurrency", self.workflow)
 
     def test_allows_rsi_threshold_override(self):
@@ -81,9 +84,22 @@ class WorkflowTests(unittest.TestCase):
     def test_runs_trade_or_check(self):
         step = self._step("Run flipper")
         script = step["run"]
-        self.assertIn("python main.py --once", script)
+        self.assertIn("python main.py --max-seconds", script)
+        self.assertIn("scripts/state_sync.py", script)
         self.assertIn("python main.py --check", script)
         self.assertIn("$env:ACTION", script)
+
+    def test_stream_environment(self):
+        env = self.workflow["jobs"]["flip"]["env"]
+        self.assertIn("LOOP_INTERVAL", env)
+        self.assertIn("MAX_SECONDS", env)
+        self.assertIn("STATE_SYNC_INTERVAL", env)
+
+    def test_restarts_stream_after_check(self):
+        step = self._step("Restart continuous stream after check")
+        self.assertIn("workflow_dispatch", step["if"])
+        self.assertIn("dispatches", step["run"])
+        self.assertEqual(step["env"]["GH_TOKEN"], "${{ secrets.GITHUB_TOKEN }}")
 
     def test_persists_state(self):
         step = self._step("Persist state")

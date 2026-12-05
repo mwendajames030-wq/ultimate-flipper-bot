@@ -710,6 +710,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="simulator steps (default: 40)",
     )
     parser.add_argument(
+        "--max-seconds",
+        type=int,
+        default=0,
+        help="stop the continuous loop after N seconds (0 = run forever)",
+    )
+    parser.add_argument(
         "--live",
         action="store_true",
         help="override DRY_RUN=false for this process",
@@ -863,9 +869,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             print_state_summary(state)
         return 0
 
+    deadline = (
+        time.monotonic() + args.max_seconds
+        if args.max_seconds and args.max_seconds > 0
+        else None
+    )
     logger.info(
-        "Starting loop: interval=%ss dry_run=%s symbols=%s",
+        "Starting loop: interval=%ss max_seconds=%s dry_run=%s symbols=%s",
         settings.loop_interval,
+        args.max_seconds or "unlimited",
         settings.dry_run,
         ",".join(settings.symbols),
     )
@@ -876,6 +888,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print_state_summary(state)
             except Exception as exc:
                 logger.exception("Loop iteration failed: %s", exc)
+            if deadline is not None and time.monotonic() >= deadline:
+                logger.info("Continuous run duration reached; stopping cleanly")
+                break
             time.sleep(max(5, settings.loop_interval))
     except KeyboardInterrupt:
         logger.info("Stopped by user")

@@ -1,12 +1,15 @@
 name: MT5 Flipper Bot
 
-# Every 15 minutes plus manual dispatch from the Streamlit dashboard.
+# Rolling 5-hour continuous stream plus manual dispatch from the dashboard.
 # Scheduled runs use repository secrets and the DRY_RUN repository variable.
 # Manual runs can pass credentials as inputs, but inputs are NOT secret in
 # GitHub's event payload. Use repository secrets for a real account.
 on:
+  # Rolling 5-hour stream blocks.  Each block runs continuously, and the next
+  # scheduled block replaces it.  This is the maximum practical continuous
+  # execution on a GitHub-hosted Windows runner.
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "0 */5 * * *"
   workflow_dispatch:
     inputs:
       mt5_login:
@@ -29,7 +32,7 @@ on:
       dry_run:
         description: "Dry run (no orders)"
         required: true
-        default: "true"
+        default: "false"
         type: choice
         options:
           - "true"
@@ -50,18 +53,25 @@ on:
         description: "Optional RSI overbought override (blank = 70)"
         required: false
         type: string
+      max_seconds:
+        description: "Continuous run seconds (default 20400 = 5h40m)"
+        required: false
+        default: "20400"
+        type: string
 
 concurrency:
   group: mt5-flipper-${{ github.ref }}
-  cancel-in-progress: false
+  # A manual restart or the next 5-hour block replaces the current stream.
+  cancel-in-progress: true
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   flip:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 360
 
     env:
       PYTHONUNBUFFERED: "1"
@@ -72,6 +82,9 @@ jobs:
       STATE_FILE: "state.json"
       LOG_FILE: "logs/flipper.log"
       LOG_LEVEL: "INFO"
+      LOOP_INTERVAL: ${{ vars.LOOP_INTERVAL || '30' }}
+      MAX_SECONDS: ${{ inputs.max_seconds || vars.MAX_SECONDS || '20400' }}
+      STATE_SYNC_INTERVAL: ${{ vars.STATE_SYNC_INTERVAL || '300' }}
       ACTION: ${{ inputs.action || 'trade' }}
       DRY_RUN: ${{ inputs.dry_run || vars.DRY_RUN || 'false' }}
       SYMBOLS: ${{ inputs.symbols || vars.SYMBOLS || 'BITCOIN' }}
@@ -308,7 +321,14 @@ jobs:
           if ($env:ACTION -eq "check") {
             python main.py --check
           } else {
-            python main.py --once
+            $sync = Start-Process -FilePath "python" `
+              -ArgumentList "scripts/state_sync.py" `
+              -PassThru -NoNewWindow
+            try {
+              python main.py --max-seconds $env:MAX_SECONDS
+            } finally {
+              Stop-Process -Id $sync.Id -Force -ErrorAction SilentlyContinue
+            }
           }
 
       - name: Persist state
@@ -353,3 +373,31 @@ jobs:
         run: |
           Remove-Item -Force "C:\mt5\start.ini" -ErrorAction SilentlyContinue
           Get-Process terminal64,terminal -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
+      - name: Restart continuous stream after check
+        if: always() && env.ACTION == 'check' && github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $body = @{
+            ref = "main"
+            inputs = @{
+              action = "trade"
+              dry_run = "false"
+              symbols = $env:SYMBOLS
+              max_seconds = $env:MAX_SECONDS
+            }
+          } | ConvertTo-Json -Depth 5
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = "application/vnd.github+json"
+            "X-GitHub-Api-Version" = "2022-11-28"
+          }
+          $uri = "https://api.github.com/repos/${{ github.repository }}/actions/workflows/mt5_bot.yml/dispatches"
+          try {
+            Invoke-RestMethod -Method Post -Uri $uri -Headers $headers -Body $body -ContentType "application/json"
+            Write-Output "Continuous stream restart dispatched"
+          } catch {
+            Write-Output "::warning::Could not restart continuous stream: $($_.Exception.Message)"
+          }
