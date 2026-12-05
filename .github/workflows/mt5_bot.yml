@@ -34,6 +34,14 @@ on:
         options:
           - "true"
           - "false"
+      action:
+        description: "Trade or verify MT5 login only"
+        required: true
+        default: "trade"
+        type: choice
+        options:
+          - trade
+          - check
 
 concurrency:
   group: mt5-flipper-${{ github.ref }}
@@ -56,6 +64,7 @@ jobs:
       STATE_FILE: "state.json"
       LOG_FILE: "logs/flipper.log"
       LOG_LEVEL: "INFO"
+      ACTION: ${{ inputs.action || 'trade' }}
       DRY_RUN: ${{ inputs.dry_run || vars.DRY_RUN || 'false' }}
       SYMBOLS: ${{ inputs.symbols || vars.SYMBOLS || 'BTCUSD' }}
       TIMEFRAME: ${{ vars.TIMEFRAME || 'M15' }}
@@ -179,7 +188,11 @@ jobs:
       - name: Run flipper
         shell: pwsh
         run: |
-          python main.py --once
+          if ($env:ACTION -eq "check") {
+            python main.py --check
+          } else {
+            python main.py --once
+          }
 
       - name: Persist state
         if: always()

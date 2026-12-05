@@ -8,11 +8,16 @@ secrets are the recommended path for anything other than a demo account.
 
 from __future__ import annotations
 
+import base64
 import html
 import os
 import time
 from datetime import datetime, timezone
+from pathlib import Path
+from string import Template
+from textwrap import dedent
 from typing import Any
+from urllib.parse import quote
 
 import plotly.graph_objects as go
 import requests
@@ -22,8 +27,49 @@ from plotly.subplots import make_subplots
 from core.github_api import GitHubClient, GitHubConfig, GitHubError
 from core.indicators import rsi_series
 
+APP_DIR = Path(__file__).resolve().parent
+
+
+def asset_mime(path_value: str) -> str:
+    suffix = Path(path_value).suffix.lower().lstrip(".")
+    return {
+        "svg": "image/svg+xml",
+        "png": "image/png",
+        "jpg": "image/jpeg",
+        "jpeg": "image/jpeg",
+        "webp": "image/webp",
+    }.get(suffix, "application/octet-stream")
+
+
+def asset_uri(path_value: str, mime: str | None = None) -> str:
+    if not path_value:
+        return ""
+    path = Path(path_value)
+    if not path.is_absolute():
+        path = APP_DIR / path
+    try:
+        payload = path.read_bytes()
+    except OSError:
+        return ""
+    mime = mime or asset_mime(path_value)
+    encoded = base64.b64encode(payload).decode("ascii")
+    return f"data:{mime};base64,{encoded}"
+
+
+BACKGROUND_URI = asset_uri("assets/ai-trading-bot.jpg", "image/jpeg")
+BACKGROUND_CSS = (
+    "linear-gradient(180deg, rgba(4, 8, 12, 0.88), rgba(4, 8, 12, 0.97)), "
+    f'url("{BACKGROUND_URI}") center / cover no-repeat fixed'
+    if BACKGROUND_URI
+    else (
+        "radial-gradient(1100px 600px at 8% -10%, rgba(74, 222, 128, 0.08), transparent 60%), "
+        "radial-gradient(900px 500px at 100% 0%, rgba(96, 165, 250, 0.08), transparent 55%), "
+        "#080b10"
+    )
+)
+
 st.set_page_config(
-    page_title="Ultimate Flipper",
+    page_title="Ultimate Flipper | AI Trading Control Room",
     page_icon=None,
     layout="wide",
     initial_sidebar_state="expanded",
@@ -34,142 +80,375 @@ RED = "#f87171"
 AMBER = "#fbbf24"
 BLUE = "#60a5fa"
 MUTED = "#94a3b8"
-CARD = "#111820"
 BORDER = "#1f2937"
 
-CSS = f"""
+CSS = Template(
+    """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap');
-html, body, [class*="css"] {{
+html, body, [class*="css"] {
     font-family: 'Inter', sans-serif;
-}}
-.stApp {{
-    background:
-        radial-gradient(1100px 600px at 8% -10%, rgba(74, 222, 128, 0.08), transparent 60%),
-        radial-gradient(900px 500px at 100% 0%, rgba(96, 165, 250, 0.08), transparent 55%),
-        #080b10;
-}}
-.block-container {{
+}
+.stApp {
+    background: $BACKGROUND_CSS;
+    background-color: #070b10;
+    color: #e2e8f0;
+}
+.block-container {
     padding-top: 2.2rem;
     padding-bottom: 3rem;
     max-width: 1500px;
-}}
-h1, h2, h3 {{
+}
+h1, h2, h3 {
     letter-spacing: -0.02em;
-}}
-.hero {{
-    border: 1px solid {BORDER};
-    background: linear-gradient(135deg, rgba(17, 24, 32, 0.96), rgba(10, 14, 20, 0.96));
-    border-radius: 18px;
-    padding: 26px 30px;
+}
+a {
+    color: $ACCENT;
+}
+.hero {
+    border: 1px solid rgba(74, 222, 128, 0.16);
+    background: linear-gradient(135deg, rgba(10, 17, 25, 0.86), rgba(7, 12, 18, 0.94));
+    backdrop-filter: blur(18px);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.38);
+    border-radius: 20px;
+    padding: 28px 30px;
     margin-bottom: 18px;
     position: relative;
     overflow: hidden;
-}}
-.hero:after {{
+}
+.hero:after {
     content: "";
     position: absolute;
     inset: 0;
-    background: radial-gradient(600px 180px at 90% 0%, rgba(74, 222, 128, 0.10), transparent 70%);
+    background:
+        radial-gradient(700px 220px at 95% 0%, rgba(74, 222, 128, 0.14), transparent 70%),
+        radial-gradient(500px 200px at 0% 100%, rgba(96, 165, 250, 0.10), transparent 70%);
     pointer-events: none;
-}}
-.eyebrow {{
+}
+.hero-top {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 24px;
+    flex-wrap: wrap;
+}
+.brand-lockup {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    min-width: 0;
+}
+.brand-logo {
+    width: 78px;
+    height: 78px;
+    border-radius: 20px;
+    box-shadow: 0 0 34px rgba(74, 222, 128, 0.18);
+    flex: 0 0 auto;
+}
+.brand-fallback {
+    display: grid;
+    place-items: center;
+    background: linear-gradient(135deg, rgba(74, 222, 128, 0.24), rgba(96, 165, 250, 0.18));
+    color: #f8fafc;
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+}
+.hero h1 {
+    margin: 0;
+    font-size: 2.35rem;
+    line-height: 1.08;
+    color: #f8fafc;
+}
+.hero p {
+    margin: 9px 0 0 0;
+    color: $MUTED;
+    font-size: 0.98rem;
+    max-width: 760px;
+}
+.eyebrow {
     font-family: 'JetBrains Mono', monospace;
     font-size: 0.72rem;
     letter-spacing: 0.22em;
     text-transform: uppercase;
-    color: {ACCENT};
+    color: $ACCENT;
     margin-bottom: 8px;
-}}
-.hero h1 {{
-    margin: 0;
-    font-size: 2.15rem;
+}
+.contact-strip {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-end;
+}
+.contact-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 13px;
+    border-radius: 10px;
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    background: rgba(15, 23, 42, 0.62);
+    color: #e2e8f0;
+    text-decoration: none;
+    font-size: 0.82rem;
+    font-weight: 500;
+    transition: border-color 140ms ease, background 140ms ease;
+}
+.contact-btn:hover {
+    border-color: rgba(74, 222, 128, 0.42);
+    background: rgba(15, 23, 42, 0.88);
     color: #f8fafc;
-}}
-.hero p {{
-    margin: 8px 0 0 0;
-    color: {MUTED};
-    font-size: 0.98rem;
-    max-width: 780px;
-}}
-.pill-row {{
+}
+.contact-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    display: inline-block;
+    flex: 0 0 auto;
+}
+.contact-dot.tg { background: #38bdf8; box-shadow: 0 0 10px rgba(56, 189, 248, 0.65); }
+.contact-dot.wa { background: $ACCENT; box-shadow: 0 0 10px rgba(74, 222, 128, 0.65); }
+.pill-row {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
     margin-top: 14px;
-}}
-.pill {{
+}
+.pill {
     font-family: 'JetBrains Mono', monospace;
     font-size: 0.72rem;
     letter-spacing: 0.04em;
     padding: 5px 10px;
     border-radius: 999px;
-    border: 1px solid {BORDER};
-    background: rgba(15, 23, 42, 0.75);
+    border: 1px solid $BORDER;
+    background: rgba(15, 23, 42, 0.78);
     color: #cbd5e1;
-}}
-.pill.green {{ color: {ACCENT}; border-color: rgba(74, 222, 128, 0.35); }}
-.pill.red {{ color: {RED}; border-color: rgba(248, 113, 113, 0.35); }}
-.pill.amber {{ color: {AMBER}; border-color: rgba(251, 191, 36, 0.35); }}
-.pill.blue {{ color: {BLUE}; border-color: rgba(96, 165, 250, 0.35); }}
-[data-testid="stMetric"] {{
-    background: linear-gradient(180deg, rgba(17, 24, 32, 0.95), rgba(11, 16, 22, 0.95));
-    border: 1px solid {BORDER};
+}
+.pill.green { color: $ACCENT; border-color: rgba(74, 222, 128, 0.35); }
+.pill.red { color: $RED; border-color: rgba(248, 113, 113, 0.35); }
+.pill.amber { color: $AMBER; border-color: rgba(251, 191, 36, 0.35); }
+.pill.blue { color: $BLUE; border-color: rgba(96, 165, 250, 0.35); }
+[data-testid="stMetric"] {
+    background: linear-gradient(180deg, rgba(14, 21, 30, 0.82), rgba(8, 13, 19, 0.88));
+    border: 1px solid rgba(148, 163, 184, 0.12);
     border-radius: 14px;
     padding: 14px 16px;
-}}
-[data-testid="stMetricLabel"] {{
-    color: {MUTED};
+    backdrop-filter: blur(12px);
+}
+[data-testid="stMetricLabel"] {
+    color: $MUTED;
     font-size: 0.78rem;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-}}
-[data-testid="stMetricValue"] {{
+}
+[data-testid="stMetricValue"] {
     font-family: 'JetBrains Mono', monospace;
     font-size: 1.55rem;
-}}
-.section-title {{
+}
+.section-title {
     font-family: 'JetBrains Mono', monospace;
     font-size: 0.76rem;
     letter-spacing: 0.16em;
     text-transform: uppercase;
-    color: {MUTED};
+    color: $MUTED;
     margin: 22px 0 8px 0;
-}}
-.card {{
-    border: 1px solid {BORDER};
-    background: linear-gradient(180deg, rgba(17, 24, 32, 0.92), rgba(10, 14, 20, 0.92));
+}
+.card {
+    border: 1px solid rgba(148, 163, 184, 0.13);
+    background: linear-gradient(180deg, rgba(14, 21, 30, 0.80), rgba(8, 13, 19, 0.86));
     border-radius: 14px;
     padding: 16px 18px;
-}}
-.basket-head {{
+    backdrop-filter: blur(12px);
+}
+.basket-head {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
     gap: 12px;
     margin-bottom: 8px;
-}}
-.basket-title {{
+}
+.basket-title {
     font-weight: 600;
     color: #f8fafc;
     font-size: 1.02rem;
-}}
-.basket-meta {{
+}
+.basket-meta {
     font-family: 'JetBrains Mono', monospace;
     font-size: 0.76rem;
-    color: {MUTED};
-}}
-.note {{
-    color: {MUTED};
+    color: $MUTED;
+}
+.note {
+    color: $MUTED;
     font-size: 0.86rem;
-}}
-.small-mono {{
+}
+.small-mono {
     font-family: 'JetBrains Mono', monospace;
     font-size: 0.76rem;
-    color: {MUTED};
-}}
+    color: $MUTED;
+}
+[data-testid="stSidebar"] {
+    background: rgba(6, 10, 15, 0.92);
+    backdrop-filter: blur(20px);
+    border-right: 1px solid rgba(148, 163, 184, 0.08);
+}
+.sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    margin-bottom: 12px;
+}
+.sidebar-logo {
+    width: 46px;
+    height: 46px;
+    border-radius: 13px;
+    flex: 0 0 auto;
+}
+.sidebar-title {
+    color: #f8fafc;
+    font-size: 1.08rem;
+    font-weight: 600;
+    line-height: 1.15;
+}
+.sidebar-contacts {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.sidebar-contacts .contact-btn {
+    justify-content: flex-start;
+}
+.verify-card {
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    border-left: 3px solid $MUTED;
+    background: linear-gradient(180deg, rgba(14, 21, 30, 0.82), rgba(8, 13, 19, 0.88));
+    border-radius: 14px;
+    padding: 18px 20px;
+    backdrop-filter: blur(12px);
+}
+.verify-card.ok { border-left-color: $ACCENT; }
+.verify-card.error { border-left-color: $RED; }
+.verify-card.pending { border-left-color: $AMBER; }
+.verify-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.verify-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    color: #f8fafc;
+    font-weight: 600;
+    font-size: 1.02rem;
+}
+.verify-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: $MUTED;
+    display: inline-block;
+}
+.verify-card.ok .verify-dot { background: $ACCENT; box-shadow: 0 0 12px rgba(74, 222, 128, 0.75); }
+.verify-card.error .verify-dot { background: $RED; box-shadow: 0 0 12px rgba(248, 113, 113, 0.75); }
+.verify-card.pending .verify-dot { background: $AMBER; box-shadow: 0 0 12px rgba(251, 191, 36, 0.65); }
+.verify-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+    margin-top: 16px;
+}
+.verify-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.46);
+    border: 1px solid rgba(148, 163, 184, 0.08);
+}
+.verify-item .label {
+    color: $MUTED;
+    font-size: 0.68rem;
+    font-family: 'JetBrains Mono', monospace;
+    letter-spacing: 0.10em;
+    text-transform: uppercase;
+}
+.verify-item .value {
+    color: #f1f5f9;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.88rem;
+    word-break: break-word;
+}
+.verify-warning {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(251, 191, 36, 0.22);
+    background: rgba(251, 191, 36, 0.07);
+    color: #fde68a;
+    font-size: 0.84rem;
+}
+.verify-error {
+    margin-top: 12px;
+    padding: 11px 13px;
+    border-radius: 10px;
+    border: 1px solid rgba(248, 113, 113, 0.24);
+    background: rgba(248, 113, 113, 0.08);
+    color: #fecaca;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.80rem;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+.footer {
+    margin-top: 34px;
+    padding-top: 18px;
+    border-top: 1px solid rgba(148, 163, 184, 0.10);
+    color: $MUTED;
+    font-size: 0.78rem;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+div.stButton > button,
+div.stFormSubmitButton > button {
+    border-radius: 10px;
+    border: 1px solid rgba(74, 222, 128, 0.32);
+    background: linear-gradient(135deg, rgba(74, 222, 128, 0.18), rgba(34, 197, 94, 0.08));
+    color: #ecfdf5;
+    font-weight: 600;
+}
+div.stButton > button:hover,
+div.stFormSubmitButton > button:hover {
+    border-color: rgba(74, 222, 128, 0.65);
+    background: linear-gradient(135deg, rgba(74, 222, 128, 0.28), rgba(34, 197, 94, 0.14));
+    color: #ffffff;
+}
+@media (max-width: 720px) {
+    .hero { padding: 22px 20px; }
+    .hero h1 { font-size: 1.85rem; }
+    .brand-logo { width: 62px; height: 62px; }
+    .contact-strip { align-items: stretch; width: 100%; }
+    .contact-btn { justify-content: center; }
+}
 </style>
 """
+).safe_substitute(
+    BACKGROUND_CSS=BACKGROUND_CSS,
+    ACCENT=ACCENT,
+    RED=RED,
+    AMBER=AMBER,
+    BLUE=BLUE,
+    MUTED=MUTED,
+    BORDER=BORDER,
+)
 st.markdown(CSS, unsafe_allow_html=True)
 
 
@@ -243,10 +522,14 @@ def status_pills(state: dict) -> str:
         mode_class, mode_text = "blue", "DRY RUN"
     elif mode == "simulate":
         mode_class, mode_text = "amber", "SIMULATE"
+    elif mode == "check":
+        mode_class, mode_text = "amber", "CHECK"
     else:
         mode_class, mode_text = "", mode.upper()
 
     run_status = str(last_run.get("status") or "never").upper()
+    run_kind = str(last_run.get("kind") or "trade").lower()
+    run_label = "CHECK" if run_kind == "check" else "RUN"
     run_class = "green" if run_status == "OK" else "red" if run_status == "ERROR" else "amber"
 
     stale_class = "red" if updated_age is not None and updated_age > 30 else "green"
@@ -258,7 +541,7 @@ def status_pills(state: dict) -> str:
 
     pills = [
         f'<span class="pill {mode_class}">{esc(mode_text)}</span>',
-        f'<span class="pill {run_class}">RUN {esc(run_status)}</span>',
+        f'<span class="pill {run_class}">{run_label} {esc(run_status)}</span>',
         f'<span class="pill {stale_class}">{esc(stale_text)}</span>',
     ]
     if daily.get("halted"):
@@ -432,6 +715,63 @@ except ValueError as exc:
 
 github_client = GitHubClient(github_config)
 
+# ----------------------------------------------------------------------
+# Branding and public contact links
+# ----------------------------------------------------------------------
+branding = secret_section("branding")
+company_name = str(branding.get("company_name") or "Ultimate Flipper").strip()
+company_name = company_name or "Ultimate Flipper"
+tagline = str(
+    branding.get("tagline") or "AI-assisted MT5 execution"
+).strip()
+whatsapp_number = str(
+    branding.get("whatsapp_number") or "+254727971091"
+).strip()
+raw_telegram = str(branding.get("telegram_url") or "").strip()
+telegram_url = (
+    raw_telegram
+    if raw_telegram.startswith(("https://", "http://"))
+    else ""
+)
+logo_path = str(branding.get("logo_path") or "assets/logo.svg")
+logo_uri = asset_uri(logo_path)
+logo_html = (
+    f'<img class="brand-logo" src="{logo_uri}" alt="{esc(company_name)} logo" />'
+    if logo_uri
+    else '<div class="brand-logo brand-fallback">UF</div>'
+)
+sidebar_logo_html = (
+    f'<img class="sidebar-logo" src="{logo_uri}" alt="" />'
+    if logo_uri
+    else '<div class="sidebar-logo brand-fallback">UF</div>'
+)
+
+whatsapp_digits = "".join(character for character in whatsapp_number if character.isdigit())
+whatsapp_url = ""
+if whatsapp_digits:
+    whatsapp_message = quote(
+        f"Hello {company_name}, I want to know more about the AI trading bot."
+    )
+    whatsapp_url = f"https://wa.me/{whatsapp_digits}?text={whatsapp_message}"
+
+contact_buttons: list[str] = []
+if telegram_url:
+    contact_buttons.append(
+        f'<a class="contact-btn" href="{esc(telegram_url)}" target="_blank" '
+        f'rel="noopener"><span class="contact-dot tg"></span>Telegram group</a>'
+    )
+if whatsapp_url:
+    contact_buttons.append(
+        f'<a class="contact-btn" href="{esc(whatsapp_url)}" target="_blank" '
+        f'rel="noopener"><span class="contact-dot wa"></span>'
+        f"WhatsApp {esc(whatsapp_number)}</a>"
+    )
+contacts_html = (
+    '<div class="contact-strip">' + "".join(contact_buttons) + "</div>"
+    if contact_buttons
+    else ""
+)
+
 state, state_error = fetch_state(
     github_config.token,
     github_config.owner,
@@ -464,9 +804,9 @@ currency = account.get("currency") or "USD"
 # Sidebar controls
 # ----------------------------------------------------------------------
 st.sidebar.markdown(
-    '<div class="eyebrow">Ultimate Flipper</div>'
-    '<div style="font-size:1.2rem;font-weight:600;color:#f8fafc;margin-bottom:6px;">'
-    "Control room</div>",
+    f'<div class="sidebar-brand">{sidebar_logo_html}'
+    f'<div><div class="eyebrow">{esc(company_name)}</div>'
+    f'<div class="sidebar-title">Control room</div></div></div>',
     unsafe_allow_html=True,
 )
 
@@ -519,28 +859,50 @@ with st.sidebar.form("dispatch_form", clear_on_submit=False):
         value=",".join(config.get("symbols") or ["BTCUSD"]),
     )
     dry_run = st.toggle("Dry run", value=True)
-    submitted = st.form_submit_button("Dispatch workflow", use_container_width=True)
+    action_columns = st.columns(2)
+    submitted = action_columns[0].form_submit_button(
+        "Run bot", use_container_width=True
+    )
+    verify = action_columns[1].form_submit_button(
+        "Verify login", use_container_width=True
+    )
 
-if submitted:
+st.sidebar.caption(
+    "Verify login is read-only: it checks the MT5 login, terminal permissions, "
+    "symbols and market data without placing an order."
+)
+
+if submitted or verify:
+    action = "check" if verify else "trade"
     inputs: dict[str, str] = {
         "symbols": symbols_input.strip() or "BTCUSD",
-        "dry_run": "true" if dry_run else "false",
+        "dry_run": "true" if (dry_run or verify) else "false",
+        "action": action,
     }
-    if enter_credentials:
-        if not login.strip() or not password or not server.strip():
-            st.sidebar.error("Login, password and server are required.")
-        else:
+    credentials_missing = (
+        enter_credentials
+        and (not login.strip() or not password or not server.strip())
+    )
+    if credentials_missing:
+        st.sidebar.error("Login, password and server are required.")
+    else:
+        if enter_credentials:
             inputs["mt5_login"] = login.strip()
             inputs["mt5_password"] = password
             inputs["mt5_server"] = server.strip()
 
-    if not (enter_credentials and (not login.strip() or not password or not server.strip())):
         try:
             github_client.dispatch(inputs)
-            st.sidebar.success("Workflow dispatched.")
+            st.session_state["dispatch_notice"] = (
+                "Login verification dispatched. Wait for the Windows run, "
+                "then press Refresh state."
+                if action == "check"
+                else "Trading workflow dispatched."
+            )
             st.session_state["last_dispatch"] = datetime.now(timezone.utc).isoformat(
                 timespec="seconds"
             )
+            st.session_state["last_dispatch_kind"] = action
             st.cache_data.clear()
             time.sleep(1.0)
             st.rerun()
@@ -549,13 +911,28 @@ if submitted:
         except requests.RequestException as exc:
             st.sidebar.error(f"Network error: {exc}")
 
+dispatch_notice = st.session_state.pop("dispatch_notice", "")
+if dispatch_notice:
+    st.sidebar.success(dispatch_notice)
+
 st.sidebar.divider()
 st.sidebar.markdown(
     f"[Workflow page]({github_config.workflow_url})  \n"
     f"[Repository](https://github.com/{github_config.repo_slug})"
 )
 if st.session_state.get("last_dispatch"):
-    st.sidebar.caption(f"Last dispatch: {st.session_state['last_dispatch']}")
+    last_kind = st.session_state.get("last_dispatch_kind") or "run"
+    st.sidebar.caption(
+        f"Last dispatch ({last_kind}): {st.session_state['last_dispatch']}"
+    )
+
+if contacts_html:
+    st.sidebar.divider()
+    st.sidebar.markdown('<div class="eyebrow">Contact</div>', unsafe_allow_html=True)
+    st.sidebar.markdown(
+        '<div class="sidebar-contacts">' + "".join(contact_buttons) + "</div>",
+        unsafe_allow_html=True,
+    )
 
 st.sidebar.divider()
 st.sidebar.markdown('<div class="eyebrow">Config</div>', unsafe_allow_html=True)
@@ -572,24 +949,36 @@ st.sidebar.caption(
 # Header
 # ----------------------------------------------------------------------
 st.markdown(
-    f"""
+    dedent(
+        f"""
     <div class="hero">
-      <div class="eyebrow">MT5 automation / martingale basket</div>
-      <h1>Ultimate Flipper</h1>
-      <p>
-        M15 RSI(7) entries, ATR-spaced grid adds, one take profit for the whole
-        basket, and a daily drawdown circuit breaker.
-      </p>
+      <div class="hero-top">
+        <div class="brand-lockup">
+          {logo_html}
+          <div>
+            <div class="eyebrow">AI trading operations / MT5 automation</div>
+            <h1>{esc(company_name)}</h1>
+            <p>
+              {esc(tagline)}. M15 RSI(7) entries, ATR-spaced grid adds, one
+              take profit for the whole basket, and a daily drawdown circuit
+              breaker.
+            </p>
+          </div>
+        </div>
+        {contacts_html}
+      </div>
       {status_pills(state)}
     </div>
-    """,
+    """
+    ),
     unsafe_allow_html=True,
 )
 
 if state_error:
     st.error(f"Could not read state.json: {state_error}")
 if last_run.get("status") == "error":
-    st.error(f"Last run failed: {last_run.get('error')}")
+    run_kind = str(last_run.get("kind") or "trade")
+    st.error(f"Last {run_kind} run failed: {last_run.get('error')}")
 if daily.get("halted"):
     st.warning(
         f"Circuit breaker active: {daily.get('halt_reason') or 'trading halted'} "
@@ -639,6 +1028,151 @@ if stale_age is not None and stale_age > 30:
     st.caption(
         f"State has not changed in {stale_age:.0f} minutes. Check the schedule, "
         "the workflow run, or the MT5 login."
+    )
+
+
+# ----------------------------------------------------------------------
+# MT5 connection verification
+# ----------------------------------------------------------------------
+st.markdown('<div class="section-title">MT5 connection</div>', unsafe_allow_html=True)
+check = state.get("check") or {}
+if not isinstance(check, dict):
+    check = {}
+check_status = str(check.get("status") or "").lower()
+check_account = check.get("account") or {}
+check_terminal = check.get("terminal") or {}
+check_symbols = check.get("symbols") or {}
+if not isinstance(check_account, dict):
+    check_account = {}
+if not isinstance(check_terminal, dict):
+    check_terminal = {}
+if not isinstance(check_symbols, dict):
+    check_symbols = {}
+check_error = str(check.get("error") or "").strip()
+checked_at = check.get("checked_at")
+checked_age = age_minutes(checked_at)
+checked_age_text = (
+    f"{checked_age:.0f}m ago" if checked_age is not None else "never"
+)
+check_currency = check_account.get("currency") or currency
+
+if check_status == "ok":
+    trade_allowed = bool(check_terminal.get("trade_allowed"))
+    tradeapi_disabled = bool(check_terminal.get("tradeapi_disabled"))
+    connected = bool(check_terminal.get("connected"))
+    warnings: list[str] = []
+    if not connected:
+        warnings.append(
+            "The terminal reported a disconnected session. Re-run the check and "
+            "confirm the MT5 terminal is online."
+        )
+    if not trade_allowed:
+        warnings.append(
+            "Login works, but AutoTrading is off in the terminal. Orders will be "
+            "blocked until AutoTrading is enabled."
+        )
+    if tradeapi_disabled:
+        warnings.append(
+            "The broker has disabled the trading API for this account. The bot "
+            "can read data but cannot place orders."
+        )
+    symbol_chips = []
+    for symbol_name, payload in check_symbols.items():
+        if not isinstance(payload, dict):
+            continue
+        signal_payload = payload.get("signal") or {}
+        tick = payload.get("tick") or {}
+        if not isinstance(signal_payload, dict):
+            signal_payload = {}
+        if not isinstance(tick, dict):
+            tick = {}
+        signal = signal_payload.get("direction") or "NEUTRAL"
+        spread_points = tick.get("spread_points")
+        spread_text = (
+            f"{number(spread_points, 0)} pts"
+            if spread_points is not None
+            else "spread n/a"
+        )
+        symbol_chips.append(
+            f'<span class="pill">{esc(symbol_name)} · {esc(signal)} · '
+            f"{spread_text}</span>"
+        )
+    symbol_html = (
+        '<div class="pill-row">' + "".join(symbol_chips) + "</div>"
+        if symbol_chips
+        else ""
+    )
+    warnings_html = "".join(
+        f'<div class="verify-warning">{esc(warning)}</div>'
+        for warning in warnings
+    )
+    st.markdown(
+        dedent(
+            f"""
+        <div class="verify-card ok">
+          <div class="verify-head">
+            <div class="verify-title"><span class="verify-dot"></span>Login verified</div>
+            <div class="small-mono">checked {esc(checked_age_text)}</div>
+          </div>
+          <div class="verify-grid">
+            <div class="verify-item"><span class="label">Account</span>
+              <span class="value">{esc(check_account.get("login") or "-")}</span></div>
+            <div class="verify-item"><span class="label">Server</span>
+              <span class="value">{esc(check_account.get("server") or "-")}</span></div>
+            <div class="verify-item"><span class="label">Balance</span>
+              <span class="value">{money(check_account.get("balance"), check_currency)}</span></div>
+            <div class="verify-item"><span class="label">Equity</span>
+              <span class="value">{money(check_account.get("equity"), check_currency)}</span></div>
+            <div class="verify-item"><span class="label">Leverage</span>
+              <span class="value">1:{esc(check_account.get("leverage") or "-")}</span></div>
+            <div class="verify-item"><span class="label">Terminal build</span>
+              <span class="value">{esc(check_terminal.get("build") or "-")}</span></div>
+          </div>
+          {symbol_html}
+          {warnings_html}
+        </div>
+        """
+        ),
+        unsafe_allow_html=True,
+    )
+elif check_status == "error":
+    st.markdown(
+        dedent(
+            f"""
+        <div class="verify-card error">
+          <div class="verify-head">
+            <div class="verify-title"><span class="verify-dot"></span>Login check failed</div>
+            <div class="small-mono">checked {esc(checked_age_text)}</div>
+          </div>
+          <div class="verify-error">{esc(check_error or "Unknown connection error")}</div>
+          <p class="note" style="margin-bottom:0;">
+            Fix the credentials or terminal settings in the sidebar, then press
+            Verify login again.
+          </p>
+        </div>
+        """
+        ),
+        unsafe_allow_html=True,
+    )
+else:
+    st.markdown(
+        dedent(
+            """
+        <div class="verify-card pending">
+          <div class="verify-head">
+            <div class="verify-title"><span class="verify-dot"></span>Not verified yet</div>
+            <div class="small-mono">read-only check</div>
+          </div>
+          <p class="note" style="margin-bottom:0;">
+            Enter MT5 credentials in the sidebar and press Verify login. The check
+            runs on the Windows runner, logs into MT5, validates the terminal,
+            symbols and market data, and writes the result back here. It does not
+            place an order.
+          </p>
+        </div>
+        """
+        ),
+        unsafe_allow_html=True,
     )
 
 
@@ -927,7 +1461,32 @@ else:
         },
     )
 
+footer_links: list[str] = []
+if telegram_url:
+    footer_links.append(
+        f'<a href="{esc(telegram_url)}" target="_blank" rel="noopener">Telegram group</a>'
+    )
+if whatsapp_url:
+    footer_links.append(
+        f'<a href="{esc(whatsapp_url)}" target="_blank" rel="noopener">'
+        f"WhatsApp {esc(whatsapp_number)}</a>"
+    )
+footer_contact = " · ".join(footer_links)
+year = datetime.now(timezone.utc).year
+st.markdown(
+    dedent(
+        f"""
+    <div class="footer">
+      <div>© {year} {esc(company_name)} · AI trading control room</div>
+      <div>{footer_contact or "MT5 automation · M15 RSI basket"}</div>
+    </div>
+    """
+    ),
+    unsafe_allow_html=True,
+)
+
 st.caption(
     "Credentials entered in the dispatch form are sent as workflow inputs and are "
-    "visible in GitHub run metadata. Repository secrets are the safer default."
+    "visible in GitHub run metadata. Repository secrets are the safer default. "
+    "The Verify login action is read-only and never places an order."
 )

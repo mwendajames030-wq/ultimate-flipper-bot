@@ -48,7 +48,11 @@ ultimate-flipper-bot/
 │   └── tests.yml            # Linux unit tests
 ├── .streamlit/
 │   ├── config.toml          # dark theme
-│   └── secrets.toml.example # auth + GitHub template
+│   └── secrets.toml.example # auth + GitHub + branding template
+├── assets/
+│   ├── ai-trading-bot.jpg   # dashboard background
+│   ├── logo.svg             # brand mark
+│   └── README.md            # asset source and license
 ├── core/
 │   ├── basket_manager.py    # grid, sizing, basket TP
 │   ├── github_api.py        # dispatch, state, runs
@@ -60,7 +64,7 @@ ultimate-flipper-bot/
 │   └── state_store.py       # atomic JSON state
 ├── scripts/generate_auth.py # bcrypt master password + cookie key
 ├── strategy/engine.py       # RSI signal
-├── tests/                   # 66 tests
+├── tests/                   # 72 tests
 ├── config.py                # environment settings
 ├── dashboard.py             # Streamlit control room
 ├── main.py                  # --once / --check / --simulate / loop
@@ -190,7 +194,8 @@ python main.py --check
 ```
 
 `--check` connects, prints account and terminal state, current RSI/ATR, spread,
-signal and basket TP. It does not place orders.
+signal and basket TP. It does not place orders. It also writes a `check` block
+into `state.json`, so the dashboard can show the login verification result.
 
 ### 3. Dry run
 
@@ -278,6 +283,8 @@ Actions -> **MT5 Flipper Bot** -> Run workflow:
 - Leave credential fields blank to use repository secrets.
 - `dry_run` defaults to `true`.
 - `symbols` defaults to `BTCUSD`.
+- `action` defaults to `trade`. Set it to `check` to verify the login without
+  placing an order.
 
 Inputs are **not secret**. GitHub stores them in the workflow run event and
 they are visible to anyone who can read the repository. Use repository secrets
@@ -379,6 +386,13 @@ owner = "your-github-name"
 repo = "ultimate-flipper-bot"
 workflow = "mt5_bot.yml"
 ref = "main"
+
+[branding]
+company_name = "Ultimate Flipper"
+tagline = "AI-assisted MT5 execution"
+whatsapp_number = "+254727971091"
+# telegram_url = "https://t.me/your_group_name"
+logo_path = "assets/logo.svg"
 ```
 
 The token needs, scoped to this one repository:
@@ -387,6 +401,12 @@ The token needs, scoped to this one repository:
 - **Actions: read and write** — dispatch the workflow and list runs
 
 A fine-grained PAT is enough. Do not reuse a broad classic token.
+
+The dashboard ships with a local AI-trading background
+(`assets/ai-trading-bot.jpg`) and a brand mark (`assets/logo.svg`). Both are
+committed, so Streamlit Cloud does not hotlink an external image. Replace
+`assets/logo.svg` or point `logo_path` at your own file to use a company logo.
+The Telegram button stays hidden until `telegram_url` is set.
 
 ### Run locally
 
@@ -409,8 +429,12 @@ does not need MT5 installed.
 
 ### What the dashboard shows
 
-- Mode pill: live, dry run, simulate, halted
-- Last run status and staleness
+- Branded header with the local AI trading background, logo, WhatsApp contact
+  and optional Telegram group link
+- Mode pill: live, dry run, simulate, check, halted
+- Last run status, run kind (trade or check), and staleness
+- MT5 connection card: verified login, server, balance, equity, leverage,
+  terminal build, symbol spreads, and AutoTrading/API warnings
 - Equity, balance, floating P/L, daily drawdown, basket count, open volume
 - Equity curve from `state.json` history
 - Candlestick chart with weighted average entry and basket TP
@@ -421,9 +445,16 @@ does not need MT5 installed.
 
 ### Dispatch panel
 
-- **Repository secrets (recommended):** sends only `symbols` and `dry_run`.
+- **Repository secrets (recommended):** sends `symbols`, `dry_run` and `action`.
 - **Enter credentials:** sends login, password and server as workflow inputs.
   The panel warns that those inputs are visible in run metadata.
+- **Verify login:** dispatches `action=check`. It logs in, validates symbols and
+  market data, and writes the result to the MT5 connection card without placing
+  an order.
+
+The dashboard uses `.streamlit/secrets.toml` for the optional `[branding]`
+section. If `telegram_url` is blank, the Telegram button is hidden. WhatsApp
+defaults to `+254727971091` and can be overridden with `whatsapp_number`.
 
 `FLIPPER_DEV_NO_AUTH=1` bypasses auth for local UI work. It prints a red warning
 and must never be used on a deployed instance.
@@ -486,10 +517,20 @@ workflow with `[skip ci]`.
   "history": [],
   "last_run": {
     "status": "ok",
+    "kind": "trade",
     "error": null,
     "started_at": "2026-12-05T11:59:00+00:00",
     "finished_at": "2026-12-05T11:59:08+00:00",
     "duration_ms": 8000
+  },
+  "check": {
+    "status": "ok",
+    "error": null,
+    "checked_at": "2026-12-05T11:58:00+00:00",
+    "account": {"login": "****1234", "server": "Broker-Demo", "balance": 10000.0, "equity": 10000.0, "currency": "USD", "leverage": 100},
+    "terminal": {"connected": true, "trade_allowed": true, "tradeapi_disabled": false, "build": 4755},
+    "symbols": {"BTCUSD": {"signal": {"direction": "BUY"}, "tick": {"bid": 88300.0, "ask": 88320.0}}},
+    "dry_run": false
   },
   "config": {}
 }

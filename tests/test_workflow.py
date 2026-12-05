@@ -32,8 +32,13 @@ class WorkflowTests(unittest.TestCase):
             "mt5_server",
             "symbols",
             "dry_run",
+            "action",
         ):
             self.assertIn(key, inputs)
+        self.assertEqual(
+            triggers["workflow_dispatch"]["inputs"]["action"]["options"],
+            ["trade", "check"],
+        )
         self.assertIn("*/15 * * * *", triggers["schedule"][0]["cron"])
 
     def test_windows_runner_and_permissions(self):
@@ -63,9 +68,12 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("GITHUB_ENV", script)
         self.assertIn("SECRET_PASSWORD", script)
 
-    def test_runs_once(self):
+    def test_runs_trade_or_check(self):
         step = self._step("Run flipper")
-        self.assertIn("python main.py --once", step["run"])
+        script = step["run"]
+        self.assertIn("python main.py --once", script)
+        self.assertIn("python main.py --check", script)
+        self.assertIn("$env:ACTION", script)
 
     def test_persists_state(self):
         step = self._step("Persist state")

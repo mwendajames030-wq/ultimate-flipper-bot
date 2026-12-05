@@ -66,6 +66,60 @@ def record(actions: list[dict], action: str, **fields: Any) -> dict:
     return entry
 
 
+def save_check_state(
+    store: StateStore,
+    settings: Settings,
+    report: dict | None,
+    error: str | None,
+    started: float,
+    started_at: str,
+) -> dict:
+    """Persist a login/connection check without touching baskets or daily risk."""
+
+    state = store.load()
+    finished_at = utc_now_iso()
+    ok = error is None
+    report = report or {}
+    account = report.get("account") or {}
+    if account:
+        state["account"] = account
+
+    state["check"] = {
+        "status": "ok" if ok else "error",
+        "error": error,
+        "checked_at": finished_at,
+        "account": account,
+        "terminal": report.get("terminal") or {},
+        "symbols": report.get("symbols") or {},
+        "dry_run": settings.dry_run,
+    }
+    state["last_run"] = {
+        "status": "ok" if ok else "error",
+        "kind": "check",
+        "error": error,
+        "errors": [],
+        "started_at": started_at,
+        "finished_at": finished_at,
+        "duration_ms": int((time.monotonic() - started) * 1000),
+        "actions": 0,
+    }
+    state.setdefault("actions", [])
+    state["actions"] = (state.get("actions") or [])[-99:] + [
+        {
+            "time": finished_at,
+            "action": "check",
+            "ok": ok,
+            "error": error,
+        }
+    ]
+    if state.get("mode") in (None, "", "unknown"):
+        state["mode"] = "check"
+    if ok:
+        store.append_history(state)
+    store.save(state)
+    return state
+
+
 class FlipperBot:
     def __init__(
         self,
@@ -593,6 +647,7 @@ class FlipperBot:
         state["config"] = self.settings.public_snapshot()
         state["last_run"] = {
             "status": status,
+            "kind": "trade",
             "error": None,
             "errors": errors or [],
             "started_at": started_at,
@@ -728,11 +783,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.check:
         client = MT5Client(settings, logger)
         bot = FlipperBot(settings, client, store, logger, mode="check")
+        started = time.monotonic()
+        started_at = utc_now_iso()
         try:
             report = bot.run_check()
-        except MT5Error as exc:
-            print(f"check failed: {exc}", file=sys.stderr)
+        except Exception as exc:
+            message = redact(str(exc), [settings.mt5_password])
+            logger.error("check failed: %s", message)
+            save_check_state(
+                store, settings, None, message, started, started_at
+            )
+            print(f"check failed: {message}", file=sys.stderr)
             return 1
+        save_check_state(
+            store, settings, report, None, started, started_at
+        )
         print(json.dumps(report, indent=2, default=str))
         return 0
 

@@ -42,6 +42,7 @@ def default_state() -> dict:
             "finished_at": None,
             "duration_ms": None,
         },
+        "check": {},
         "config": {},
     }
 
