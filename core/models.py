@@ -133,6 +133,8 @@ class SymbolInfo:
     contract_size: float = 1.0
     spread: int = 0
     margin_initial: float = 0.0
+    trade_stops_level: int = 0
+    trade_freeze_level: int = 0
     currency_profit: str = "USD"
 
     @classmethod
@@ -149,6 +151,8 @@ class SymbolInfo:
             contract_size=_f(_get(info, "trade_contract_size"), 1.0) or 1.0,
             spread=_i(_get(info, "spread")),
             margin_initial=_f(_get(info, "margin_initial")),
+            trade_stops_level=_i(_get(info, "trade_stops_level")),
+            trade_freeze_level=_i(_get(info, "trade_freeze_level")),
             currency_profit=str(_get(info, "currency_profit", "USD") or "USD"),
         )
 

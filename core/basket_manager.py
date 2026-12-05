@@ -164,7 +164,14 @@ class BasketManager:
         spread_buffer = max(
             0.0, tick.spread * self.settings.basket_tp_spread_mult
         )
-        buffer = max(atr_buffer, fixed_buffer, spread_buffer)
+        # FxPro and other crypto CFDs enforce a minimum distance between the
+        # market price and any SL/TP.  Ignoring trade_stops_level produces
+        # retcode 10016 "Invalid stops" even when the TP is on the right side.
+        stops_points = max(0, symbol.trade_stops_level) + max(
+            0, symbol.trade_freeze_level
+        )
+        stops_buffer = stops_points * symbol.point
+        buffer = max(atr_buffer, fixed_buffer, spread_buffer, stops_buffer)
         if buffer <= 0:
             buffer = symbol.point * 10.0
         return buffer

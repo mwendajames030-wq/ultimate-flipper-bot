@@ -285,6 +285,19 @@ jobs:
                       "visible=" + str(getattr(info, "visible", None) if info else None),
                       flush=True,
                   )
+                  if info:
+                      print(
+                          "FIELDS",
+                          name,
+                          "point=" + str(getattr(info, "point", None)),
+                          "digits=" + str(getattr(info, "digits", None)),
+                          "stops_level=" + str(getattr(info, "trade_stops_level", None)),
+                          "freeze_level=" + str(getattr(info, "trade_freeze_level", None)),
+                          "spread=" + str(getattr(info, "spread", None)),
+                          "volume_min=" + str(getattr(info, "volume_min", None)),
+                          "volume_step=" + str(getattr(info, "volume_step", None)),
+                          flush=True,
+                      )
               mt5.shutdown()
           '@ | Out-File -Encoding utf8 inspect_symbols.py
           python inspect_symbols.py

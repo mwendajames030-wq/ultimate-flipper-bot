@@ -88,6 +88,19 @@ class BasketTests(unittest.TestCase):
         )
         self.assertAlmostEqual(target, 97.0)
 
+    def test_basket_tp_respects_broker_stops_level(self):
+        info = replace(
+            self.info, trade_stops_level=5000, trade_freeze_level=1000
+        )
+        target = self.manager.compute_tp(
+            "BUY", 100.0, atr=10.0, symbol=info, tick=self.tick
+        )
+        self.assertAlmostEqual(target, 160.0)
+        target = self.manager.compute_tp(
+            "SELL", 100.0, atr=10.0, symbol=info, tick=self.tick
+        )
+        self.assertAlmostEqual(target, 40.0)
+
     def test_grid_step_and_trigger(self):
         positions = [
             make_position(1, 0.01, 100.0, 1),
