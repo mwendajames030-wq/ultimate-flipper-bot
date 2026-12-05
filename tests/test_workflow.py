@@ -33,6 +33,8 @@ class WorkflowTests(unittest.TestCase):
             "symbols",
             "dry_run",
             "action",
+            "rsi_oversold",
+            "rsi_overbought",
         ):
             self.assertIn(key, inputs)
         self.assertEqual(
@@ -46,6 +48,13 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(job["runs-on"], "windows-latest")
         self.assertEqual(self.workflow["permissions"]["contents"], "write")
         self.assertIn("concurrency", self.workflow)
+
+    def test_allows_rsi_threshold_override(self):
+        env = self.workflow["jobs"]["flip"]["env"]
+        self.assertIn("RSI_OVERSOLD", env)
+        self.assertIn("RSI_OVERBOUGHT", env)
+        self.assertIn("inputs.rsi_oversold", env["RSI_OVERSOLD"])
+        self.assertIn("inputs.rsi_overbought", env["RSI_OVERBOUGHT"])
 
     def test_installs_mt5_silently(self):
         step = self._step("Install MetaTrader 5")

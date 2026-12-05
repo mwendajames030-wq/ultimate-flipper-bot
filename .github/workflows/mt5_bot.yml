@@ -42,6 +42,14 @@ on:
         options:
           - trade
           - check
+      rsi_oversold:
+        description: "Optional RSI oversold override (blank = 30)"
+        required: false
+        type: string
+      rsi_overbought:
+        description: "Optional RSI overbought override (blank = 70)"
+        required: false
+        type: string
 
 concurrency:
   group: mt5-flipper-${{ github.ref }}
@@ -76,6 +84,8 @@ jobs:
       BASKET_TP_SPREAD_MULT: ${{ vars.BASKET_TP_SPREAD_MULT || '1.5' }}
       TP_UPDATE_TOLERANCE_POINTS: ${{ vars.TP_UPDATE_TOLERANCE_POINTS || '20' }}
       SIGNAL_ON_CLOSED_CANDLES: ${{ vars.SIGNAL_ON_CLOSED_CANDLES || 'true' }}
+      RSI_OVERSOLD: ${{ inputs.rsi_oversold || vars.RSI_OVERSOLD || '30' }}
+      RSI_OVERBOUGHT: ${{ inputs.rsi_overbought || vars.RSI_OVERBOUGHT || '70' }}
       MAX_DAILY_DRAWDOWN: ${{ vars.MAX_DAILY_DRAWDOWN || '30' }}
       MAX_TOTAL_VOLUME: ${{ vars.MAX_TOTAL_VOLUME || '0.5' }}
       MAX_SPREAD_POINTS: ${{ vars.MAX_SPREAD_POINTS || '0' }}
