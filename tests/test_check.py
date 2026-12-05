@@ -102,6 +102,43 @@ class CheckStateTests(unittest.TestCase):
         self.assertEqual(state["mode"], "live")
         self.assertFalse(state["actions"][-1]["ok"])
 
+    def test_symbol_error_keeps_login_verified(self):
+        report = {
+            "account": {
+                "login": "****7788",
+                "server": "FxPro-MT5 Demo",
+                "balance": 430.28,
+                "equity": 430.28,
+                "currency": "USD",
+                "leverage": 10000,
+            },
+            "terminal": {
+                "connected": True,
+                "trade_allowed": True,
+                "tradeapi_disabled": False,
+                "build": 6380,
+            },
+            "symbols": {"BTCUSD": {"error": "symbol not found"}},
+            "errors": [{"symbol": "BTCUSD", "error": "symbol not found"}],
+            "dry_run": True,
+            "mode": "check",
+        }
+
+        state = save_check_state(
+            self.store,
+            self.settings,
+            report,
+            None,
+            self.started,
+            self.started_at,
+        )
+
+        self.assertEqual(state["check"]["status"], "warning")
+        self.assertEqual(state["check"]["account"]["balance"], 430.28)
+        self.assertEqual(state["check"]["errors"][0]["symbol"], "BTCUSD")
+        self.assertEqual(state["last_run"]["status"], "warning")
+        self.assertEqual(state["mode"], "live")
+
     def test_run_check_with_simulator(self):
         logger = make_logger()
         sim = SimulatedMT5Client(self.settings, logger, start_index=211)
