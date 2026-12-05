@@ -301,8 +301,10 @@ class Settings:
             "max_daily_drawdown": self.max_daily_drawdown,
             "max_total_volume": self.max_total_volume,
             "max_global_volume": self.max_global_volume,
+            "max_spread_points": self.max_spread_points,
             "breaker_close_scope": self.breaker_close_scope,
             "magic": self.magic,
+            "deviation": self.deviation,
             "dry_run": self.dry_run,
         }
 
