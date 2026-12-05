@@ -136,21 +136,29 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $url = "https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe"
-          $installer = Join-Path $env:RUNNER_TEMP "mt5setup.exe"
+          # Use the FxPro branded terminal so the FxPro-MT5 Demo server list
+          # ships with the install. The generic MetaQuotes installer does not
+          # know the broker server on a fresh runner.
+          $url = "https://progroup-cdn.com/repo/website/assets/apps/fxpro5setup.exe"
+          $installer = Join-Path $env:RUNNER_TEMP "fxpro5setup.exe"
           Invoke-WebRequest -Uri $url -OutFile $installer -UseBasicParsing
+          Write-Host "Downloaded FxPro MT5 installer ($((Get-Item $installer).Length) bytes)"
           Start-Process -FilePath $installer -ArgumentList "/auto" -Wait
-          $path = "C:\Program Files\MetaTrader 5\terminal64.exe"
           $deadline = (Get-Date).AddMinutes(5)
-          while (-not (Test-Path $path) -and (Get-Date) -lt $deadline) {
-            Start-Sleep -Seconds 5
+          $path = $null
+          while (-not $path -and (Get-Date) -lt $deadline) {
+            $candidates = Get-ChildItem -Path "C:\Program Files", "C:\Program Files (x86)" -Filter "terminal64.exe" -Recurse -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match "FxPro|MetaTrader" } |
+              Sort-Object FullName
+            if ($candidates) {
+              $preferred = $candidates | Where-Object { $_.FullName -match "FxPro" } | Select-Object -First 1
+              if (-not $preferred) { $preferred = $candidates | Select-Object -First 1 }
+              $path = $preferred.FullName
+            }
+            if (-not $path) { Start-Sleep -Seconds 5 }
           }
-          if (-not (Test-Path $path)) {
-            $fallback = "C:\Program Files\MetaTrader 5\terminal.exe"
-            if (Test-Path $fallback) { $path = $fallback }
-          }
-          if (-not (Test-Path $path)) {
-            throw "MetaTrader 5 installation failed: terminal64.exe and terminal.exe not found"
+          if (-not $path) {
+            throw "MetaTrader 5 installation failed: terminal64.exe not found"
           }
           Get-Process terminal64 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           "MT5_PATH=$path" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
@@ -182,7 +190,50 @@ jobs:
           Get-Process terminal64,terminal -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           Start-Sleep -Seconds 3
           Start-Process -FilePath $env:MT5_PATH -ArgumentList "/config:$iniPath"
-          Start-Sleep -Seconds 20
+          Start-Sleep -Seconds 5
+          $proc = Get-Process terminal64 -ErrorAction SilentlyContinue
+          if (-not $proc) {
+            Write-Host "::error::MetaTrader process did not stay running"
+            $dataRoot = Join-Path $env:APPDATA "MetaQuotes\Terminal"
+            if (Test-Path $dataRoot) {
+              Get-ChildItem $dataRoot -Directory | ForEach-Object {
+                $logDir = Join-Path $_.FullName "logs"
+                if (Test-Path $logDir) {
+                  Get-ChildItem $logDir -Filter "*.log" | ForEach-Object {
+                    Write-Host "--- $($_.FullName) ---"
+                    Get-Content $_.FullName -Tail 80
+                  }
+                }
+              }
+            }
+            throw "MetaTrader process exited during startup"
+          }
+          Write-Host "MetaTrader process running: PID=$($proc.Id) path=$($proc.Path)"
+          Start-Sleep -Seconds 45
+          $proc = Get-Process terminal64 -ErrorAction SilentlyContinue
+          if (-not $proc) {
+            throw "MetaTrader process exited after startup"
+          }
+          $dataRoot = Join-Path $env:APPDATA "MetaQuotes\Terminal"
+          if (Test-Path $dataRoot) {
+            Get-ChildItem $dataRoot -Directory | ForEach-Object {
+              Write-Host "MT5 data dir: $($_.FullName)"
+              $common = Join-Path $_.FullName "config\common.ini"
+              if (Test-Path $common) {
+                Write-Host "--- common.ini (filtered) ---"
+                Get-Content $common | Where-Object { $_ -match "Python|Community|^\[" } | ForEach-Object {
+                  $_ -replace "(?i)(Password|Login)=.*", '$1=***'
+                }
+              }
+              $logDir = Join-Path $_.FullName "logs"
+              if (Test-Path $logDir) {
+                Get-ChildItem $logDir -Filter "*.log" | ForEach-Object {
+                  Write-Host "--- $($_.Name) (tail) ---"
+                  Get-Content $_.FullName -Tail 30
+                }
+              }
+            }
+          }
           Write-Host "MetaTrader started. The bot will verify trade_allowed and only toggle Ctrl+E if needed."
 
       - name: Run flipper
