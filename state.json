@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-05T22:04:54+00:00",
+  "updated_at": "2026-12-05T22:10:24+00:00",
   "mode": "live",
   "account": {
     "login": "****1373",
@@ -30,9 +30,9 @@
   "baskets": [],
   "symbols": {
     "BITCOIN": {
-      "price": 43856.24,
-      "bid": 43856.24,
-      "ask": 43856.24,
+      "price": 43789.45,
+      "bid": 43789.45,
+      "ask": 43789.45,
       "spread": 0.0,
       "spread_points": 0.0,
       "rsi": 59.93,
@@ -884,91 +884,14 @@
         {
           "time": 1796515200,
           "open": 43649.08,
-          "high": 43942.76,
+          "high": 43999.2,
           "low": 43619.33,
-          "close": 43856.24
+          "close": 43789.45
         }
       ]
     }
   },
   "actions": [
-    {
-      "time": "2026-12-05T21:15:21+00:00",
-      "action": "scan",
-      "symbol": "BITCOIN",
-      "rsi": 52.99,
-      "reason": "RSI 52.99 inside neutral band"
-    },
-    {
-      "time": "2026-12-05T21:15:52+00:00",
-      "action": "scan",
-      "symbol": "BITCOIN",
-      "rsi": 52.99,
-      "reason": "RSI 52.99 inside neutral band"
-    },
-    {
-      "time": "2026-12-05T21:16:22+00:00",
-      "action": "scan",
-      "symbol": "BITCOIN",
-      "rsi": 52.99,
-      "reason": "RSI 52.99 inside neutral band"
-    },
-    {
-      "time": "2026-12-05T21:16:52+00:00",
-      "action": "scan",
-      "symbol": "BITCOIN",
-      "rsi": 52.99,
-      "reason": "RSI 52.99 inside neutral band"
-    },
-    {
-      "time": "2026-12-05T21:17:22+00:00",
-      "action": "scan",
-      "symbol": "BITCOIN",
-      "rsi": 52.99,
-      "reason": "RSI 52.99 inside neutral band"
-    },
-    {
-      "time": "2026-12-05T21:17:52+00:00",
-      "action": "scan",
-      "symbol": "BITCOIN",
-      "rsi": 52.99,
-      "reason": "RSI 52.99 inside neutral band"
-    },
-    {
-      "time": "2026-12-05T21:18:22+00:00",
-      "action": "scan",
-      "symbol": "BITCOIN",
-      "rsi": 52.99,
-      "reason": "RSI 52.99 inside neutral band"
-    },
-    {
-      "time": "2026-12-05T21:18:52+00:00",
-      "action": "scan",
-      "symbol": "BITCOIN",
-      "rsi": 52.99,
-      "reason": "RSI 52.99 inside neutral band"
-    },
-    {
-      "time": "2026-12-05T21:19:22+00:00",
-      "action": "scan",
-      "symbol": "BITCOIN",
-      "rsi": 52.99,
-      "reason": "RSI 52.99 inside neutral band"
-    },
-    {
-      "time": "2026-12-05T21:19:52+00:00",
-      "action": "scan",
-      "symbol": "BITCOIN",
-      "rsi": 52.99,
-      "reason": "RSI 52.99 inside neutral band"
-    },
-    {
-      "time": "2026-12-05T21:20:22+00:00",
-      "action": "scan",
-      "symbol": "BITCOIN",
-      "rsi": 52.99,
-      "reason": "RSI 52.99 inside neutral band"
-    },
     {
       "time": "2026-12-05T21:20:52+00:00",
       "action": "scan",
@@ -1587,6 +1510,83 @@
     },
     {
       "time": "2026-12-05T22:04:54+00:00",
+      "action": "scan",
+      "symbol": "BITCOIN",
+      "rsi": 59.93,
+      "reason": "RSI 59.93 inside neutral band"
+    },
+    {
+      "time": "2026-12-05T22:05:24+00:00",
+      "action": "scan",
+      "symbol": "BITCOIN",
+      "rsi": 59.93,
+      "reason": "RSI 59.93 inside neutral band"
+    },
+    {
+      "time": "2026-12-05T22:05:54+00:00",
+      "action": "scan",
+      "symbol": "BITCOIN",
+      "rsi": 59.93,
+      "reason": "RSI 59.93 inside neutral band"
+    },
+    {
+      "time": "2026-12-05T22:06:24+00:00",
+      "action": "scan",
+      "symbol": "BITCOIN",
+      "rsi": 59.93,
+      "reason": "RSI 59.93 inside neutral band"
+    },
+    {
+      "time": "2026-12-05T22:06:54+00:00",
+      "action": "scan",
+      "symbol": "BITCOIN",
+      "rsi": 59.93,
+      "reason": "RSI 59.93 inside neutral band"
+    },
+    {
+      "time": "2026-12-05T22:07:24+00:00",
+      "action": "scan",
+      "symbol": "BITCOIN",
+      "rsi": 59.93,
+      "reason": "RSI 59.93 inside neutral band"
+    },
+    {
+      "time": "2026-12-05T22:07:54+00:00",
+      "action": "scan",
+      "symbol": "BITCOIN",
+      "rsi": 59.93,
+      "reason": "RSI 59.93 inside neutral band"
+    },
+    {
+      "time": "2026-12-05T22:08:24+00:00",
+      "action": "scan",
+      "symbol": "BITCOIN",
+      "rsi": 59.93,
+      "reason": "RSI 59.93 inside neutral band"
+    },
+    {
+      "time": "2026-12-05T22:08:54+00:00",
+      "action": "scan",
+      "symbol": "BITCOIN",
+      "rsi": 59.93,
+      "reason": "RSI 59.93 inside neutral band"
+    },
+    {
+      "time": "2026-12-05T22:09:24+00:00",
+      "action": "scan",
+      "symbol": "BITCOIN",
+      "rsi": 59.93,
+      "reason": "RSI 59.93 inside neutral band"
+    },
+    {
+      "time": "2026-12-05T22:09:54+00:00",
+      "action": "scan",
+      "symbol": "BITCOIN",
+      "rsi": 59.93,
+      "reason": "RSI 59.93 inside neutral band"
+    },
+    {
+      "time": "2026-12-05T22:10:24+00:00",
       "action": "scan",
       "symbol": "BITCOIN",
       "rsi": 59.93,
@@ -4509,6 +4509,72 @@
       "equity": 782.07,
       "balance": 782.07,
       "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T22:05:24+00:00",
+      "equity": 782.07,
+      "balance": 782.07,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T22:05:54+00:00",
+      "equity": 782.07,
+      "balance": 782.07,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T22:06:24+00:00",
+      "equity": 782.07,
+      "balance": 782.07,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T22:06:54+00:00",
+      "equity": 782.07,
+      "balance": 782.07,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T22:07:24+00:00",
+      "equity": 782.07,
+      "balance": 782.07,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T22:07:54+00:00",
+      "equity": 782.07,
+      "balance": 782.07,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T22:08:24+00:00",
+      "equity": 782.07,
+      "balance": 782.07,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T22:08:54+00:00",
+      "equity": 782.07,
+      "balance": 782.07,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T22:09:24+00:00",
+      "equity": 782.07,
+      "balance": 782.07,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T22:09:54+00:00",
+      "equity": 782.07,
+      "balance": 782.07,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T22:10:24+00:00",
+      "equity": 782.07,
+      "balance": 782.07,
+      "drawdown_pct": 0.0
     }
   ],
   "last_run": {
@@ -4516,8 +4582,8 @@
     "kind": "trade",
     "error": null,
     "errors": [],
-    "started_at": "2026-12-05T22:04:54+00:00",
-    "finished_at": "2026-12-05T22:04:54+00:00",
+    "started_at": "2026-12-05T22:10:24+00:00",
+    "finished_at": "2026-12-05T22:10:24+00:00",
     "duration_ms": 16,
     "actions": 1
   },
