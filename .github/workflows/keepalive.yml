@@ -27,7 +27,9 @@ jobs:
           base="${DASHBOARD_URL%/}"
           for attempt in 1 2 3; do
             echo "attempt ${attempt}: ${base}"
-            if curl -fsS -L --max-time 45 "${base}" -o /dev/null; then
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 45 "${base}" || true)
+            echo "status: ${code}"
+            if [ "${code}" = "200" ] || [ "${code}" = "303" ]; then
               echo "dashboard is awake"
               exit 0
             fi
