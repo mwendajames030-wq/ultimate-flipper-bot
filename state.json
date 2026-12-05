@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-05T15:41:56+00:00",
+  "updated_at": "2026-12-05T15:51:38+00:00",
   "mode": "live",
   "account": {
     "login": "****1373",
@@ -937,6 +937,12 @@
       "retcode": 10016,
       "order": 0,
       "fill_price": 0.0
+    },
+    {
+      "time": "2026-12-05T15:51:38+00:00",
+      "action": "check",
+      "ok": true,
+      "error": null
     }
   ],
   "history": [
@@ -963,30 +969,36 @@
       "equity": 666.9,
       "balance": 666.9,
       "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T15:51:38+00:00",
+      "equity": 666.9,
+      "balance": 666.9,
+      "drawdown_pct": 0.0
     }
   ],
   "last_run": {
     "status": "ok",
-    "kind": "trade",
+    "kind": "check",
     "error": null,
     "errors": [],
-    "started_at": "2026-12-05T15:41:56+00:00",
-    "finished_at": "2026-12-05T15:41:56+00:00",
-    "duration_ms": 234,
-    "actions": 1
+    "started_at": "2026-12-05T15:51:38+00:00",
+    "finished_at": "2026-12-05T15:51:38+00:00",
+    "duration_ms": 109,
+    "actions": 0
   },
   "check": {
     "status": "ok",
     "error": null,
     "errors": [],
-    "checked_at": "2026-12-05T14:15:30+00:00",
+    "checked_at": "2026-12-05T15:51:38+00:00",
     "account": {
       "login": "****1373",
       "server": "FxPro-MT5 Demo",
-      "balance": 430.28,
-      "equity": 430.28,
+      "balance": 666.9,
+      "equity": 666.9,
       "margin": 0.0,
-      "margin_free": 430.28,
+      "margin_free": 666.9,
       "margin_level": 0.0,
       "profit": 0.0,
       "currency": "USD",
@@ -1006,15 +1018,15 @@
       "BITCOIN": {
         "signal": {
           "direction": null,
-          "rsi": 55.68,
-          "atr": 881.40628,
-          "price": 43043.07,
-          "reason": "RSI 55.68 inside neutral band",
+          "rsi": 49.13,
+          "atr": 821.22061,
+          "price": 42784.85,
+          "reason": "RSI 49.13 inside neutral band",
           "candle_count": 399
         },
         "tick": {
-          "bid": 43036.55,
-          "ask": 43036.55,
+          "bid": 42470.25,
+          "ask": 42470.25,
           "spread": 0.0,
           "spread_points": 0.0
         },
@@ -1030,6 +1042,8 @@
           "contract_size": 1.0,
           "spread": 0,
           "margin_initial": 0.0,
+          "trade_stops_level": 20000,
+          "trade_freeze_level": 0,
           "currency_profit": "USD"
         },
         "candles": 400,
