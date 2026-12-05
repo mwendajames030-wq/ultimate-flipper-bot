@@ -25,7 +25,7 @@ class SimulatedMT5Client:
     ):
         self.settings = settings
         self.logger = logger or logging.getLogger("flipper.sim")
-        self.symbol = settings.symbols[0] if settings.symbols else "BTCUSD"
+        self.symbol = settings.symbols[0] if settings.symbols else "BITCOIN"
         self.candles = self._build_series(seed)
         self.index = max(1, min(start_index, len(self.candles) - 1))
         self.balance = float(starting_balance)

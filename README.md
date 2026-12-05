@@ -10,7 +10,7 @@ execution path, and a password-protected Streamlit control room.
 - **Risk:** 30% daily drawdown circuit breaker closes everything and halts
   trading until the next UTC day.
 - **Control:** dashboard reads `state.json`, shows equity, baskets, positions,
-  BTCUSD candles and RSI, and dispatches the workflow with credentials or
+  BITCOIN candles and RSI, and dispatches the workflow with credentials or
   repository secrets.
 - **Local proof:** deterministic simulator and 66 unit tests, no Windows needed.
 
@@ -252,7 +252,7 @@ workflow.
 | Variable | Default | Meaning |
 |---|---|---|
 | `DRY_RUN` | `false` | `true` keeps scheduled runs order-free |
-| `SYMBOLS` | `BTCUSD` | comma-separated symbols |
+| `SYMBOLS` | `BITCOIN` | comma-separated symbols |
 | `TIMEFRAME` | `M15` | entry timeframe |
 | `BASE_LOT` | `0.01` | first level |
 | `MARTINGALE_MULT` | `1.6` | grid multiplier |
@@ -282,7 +282,7 @@ Actions -> **MT5 Flipper Bot** -> Run workflow:
 
 - Leave credential fields blank to use repository secrets.
 - `dry_run` defaults to `true`.
-- `symbols` defaults to `BTCUSD`.
+- `symbols` defaults to `BITCOIN` (the FxPro name for Bitcoin).
 - `action` defaults to `trade`. Set it to `check` to verify the login without
   placing an order.
 
@@ -577,10 +577,11 @@ why the breaker fired.
 
 ### Change symbols
 
-Set the `SYMBOLS` variable, for example `BTCUSD,ETHUSD`. Brokers often use
-suffixes (`BTCUSD.a`, `BTCUSDm`, `BTCUSD.pro`). Use the exact Market Watch
-name. The bot calls `symbol_select` and fails the symbol with a clear error if
-it cannot load candles.
+Set the `SYMBOLS` variable, for example `BITCOIN,ETHEREUM`. Brokers often use
+different names (`BTCUSD`, `BITCOIN`, `BTCUSD.a`). FxPro MT5 calls Bitcoin
+`BITCOIN`, and Ethereum `ETHEREUM`. Use the exact Market Watch name. The bot
+calls `symbol_select` and records a clear symbol error if it cannot load
+candles, while still verifying the login.
 
 ### Change risk
 
