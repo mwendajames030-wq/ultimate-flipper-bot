@@ -133,7 +133,11 @@ class BasketManager:
     ) -> float:
         step = symbol.volume_step or 0.01
         minimum = symbol.volume_min or step
-        maximum = symbol.volume_max or volume
+        maximum = (
+            symbol.volume_max
+            if symbol.volume_max and symbol.volume_max > 0
+            else float("inf")
+        )
         if round_up:
             steps = math.ceil((volume / step) - 1e-9)
         else:

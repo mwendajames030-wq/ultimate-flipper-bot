@@ -536,6 +536,10 @@ class FlipperBot:
     # ------------------------------------------------------------------
     def _flatten_if_needed(self, actions: list[dict]) -> None:
         positions = self.client.get_positions()
+        if self.settings.breaker_close_scope == "bot":
+            positions = [
+                p for p in positions if p.magic == self.settings.magic
+            ]
         if not positions:
             return
         if self.settings.dry_run:

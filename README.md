@@ -12,7 +12,7 @@ execution path, and a password-protected Streamlit control room.
 - **Control:** dashboard reads `state.json`, shows equity, baskets, positions,
   BTCUSD candles and RSI, and dispatches the workflow with credentials or
   repository secrets.
-- **Local proof:** deterministic simulator and 65 unit tests, no Windows needed.
+- **Local proof:** deterministic simulator and 66 unit tests, no Windows needed.
 
 ---
 
@@ -60,7 +60,7 @@ ultimate-flipper-bot/
 │   └── state_store.py       # atomic JSON state
 ├── scripts/generate_auth.py # bcrypt master password + cookie key
 ├── strategy/engine.py       # RSI signal
-├── tests/                   # 65 tests
+├── tests/                   # 66 tests
 ├── config.py                # environment settings
 ├── dashboard.py             # Streamlit control room
 ├── main.py                  # --once / --check / --simulate / loop

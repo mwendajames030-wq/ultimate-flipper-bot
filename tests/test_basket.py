@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace
 
 from config import Settings
 from core.basket_manager import BasketManager
@@ -70,6 +71,12 @@ class BasketTests(unittest.TestCase):
         ]
         basket = self.manager.build_baskets(positions)[0]
         self.assertIsNone(basket.tp)
+
+    def test_zero_volume_max_does_not_cap_rounding(self):
+        info = replace(self.info, volume_max=0.0)
+        self.assertAlmostEqual(
+            self.manager.round_volume(0.016, info, round_up=True), 0.02
+        )
 
     def test_basket_tp_includes_spread_buffer(self):
         target = self.manager.compute_tp(
