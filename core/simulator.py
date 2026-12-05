@@ -329,12 +329,18 @@ class SimulatedMT5Client:
         )
 
     def close_all(
-        self, scope: str = "bot", magic: int | None = None
+        self,
+        scope: str = "bot",
+        magic: int | None = None,
+        magics: set[int] | None = None,
     ) -> list[tuple[Position, OrderResult]]:
-        magic = magic if magic is not None else self.settings.magic
         targets = list(self.positions)
         if scope == "bot":
-            targets = [p for p in targets if p.magic == magic]
+            if magics is not None:
+                targets = [p for p in targets if p.magic in magics]
+            else:
+                magic = magic if magic is not None else self.settings.magic
+                targets = [p for p in targets if p.magic == magic]
         results: list[tuple[Position, OrderResult]] = []
         for position in targets:
             results.append((position, self.close_position(position)))

@@ -79,6 +79,13 @@ class Settings:
     grid_step_atr: float = 0.75
     grid_step_min_points: float = 0.0
 
+    # Independent baskets.  The engine decides how many to open from account
+    # equity, free margin, drawdown headroom, volatility and signal strength.
+    max_baskets_per_symbol: int = 1
+    signal_risk_percent: float = 10.0
+    basket_risk_atr: float = 0.75
+    basket_tp_ladder_atr: float = 0.0
+
     basket_tp_atr: float = 0.15
     basket_tp_min_points: float = 0.0
     basket_tp_spread_mult: float = 1.5
@@ -86,6 +93,7 @@ class Settings:
 
     max_daily_drawdown: float = 30.0
     max_total_volume: float = 0.50
+    max_global_volume: float = 0.50
     max_spread_points: float = 0.0
     free_margin_buffer: float = 0.50
     breaker_close_scope: str = "all"
@@ -125,6 +133,10 @@ class Settings:
             max_levels=_env_int("MAX_LEVELS", 6),
             grid_step_atr=_env_float("GRID_STEP_ATR", 0.75),
             grid_step_min_points=_env_float("GRID_STEP_MIN_POINTS", 0.0),
+            max_baskets_per_symbol=_env_int("MAX_BASKETS_PER_SYMBOL", 100),
+            signal_risk_percent=_env_float("SIGNAL_RISK_PERCENT", 10.0),
+            basket_risk_atr=_env_float("BASKET_RISK_ATR", 0.75),
+            basket_tp_ladder_atr=_env_float("BASKET_TP_LADDER_ATR", 0.10),
             basket_tp_atr=_env_float("BASKET_TP_ATR", 0.15),
             basket_tp_min_points=_env_float("BASKET_TP_MIN_POINTS", 0.0),
             basket_tp_spread_mult=_env_float("BASKET_TP_SPREAD_MULT", 1.5),
@@ -133,6 +145,7 @@ class Settings:
             ),
             max_daily_drawdown=_env_float("MAX_DAILY_DRAWDOWN", 30.0),
             max_total_volume=_env_float("MAX_TOTAL_VOLUME", 0.50),
+            max_global_volume=_env_float("MAX_GLOBAL_VOLUME", 0.50),
             max_spread_points=_env_float("MAX_SPREAD_POINTS", 0.0),
             free_margin_buffer=_env_float("FREE_MARGIN_BUFFER", 0.50),
             breaker_close_scope=_env("BREAKER_CLOSE_SCOPE", "all").lower(),
@@ -173,10 +186,18 @@ class Settings:
             errors.append("ATR_PERIOD must be at least 2")
         if self.base_lot <= 0:
             errors.append("BASE_LOT must be positive")
-        if self.martingale_mult <= 1:
-            errors.append("MARTINGALE_MULT must be greater than 1")
+        if self.martingale_mult < 1:
+            errors.append("MARTINGALE_MULT must be at least 1")
         if self.max_levels < 1:
             errors.append("MAX_LEVELS must be at least 1")
+        if not 1 <= self.max_baskets_per_symbol <= 999:
+            errors.append("MAX_BASKETS_PER_SYMBOL must be between 1 and 999")
+        if not 0 < self.signal_risk_percent <= 100:
+            errors.append("SIGNAL_RISK_PERCENT must be in (0, 100]")
+        if self.basket_risk_atr <= 0:
+            errors.append("BASKET_RISK_ATR must be positive")
+        if self.basket_tp_ladder_atr < 0:
+            errors.append("BASKET_TP_LADDER_ATR cannot be negative")
         if self.grid_step_atr <= 0 and self.grid_step_min_points <= 0:
             errors.append("Set GRID_STEP_ATR or GRID_STEP_MIN_POINTS above zero")
         if self.basket_tp_atr <= 0 and self.basket_tp_min_points <= 0:
@@ -187,6 +208,10 @@ class Settings:
             errors.append("MAX_TOTAL_VOLUME must be positive")
         if self.max_total_volume < self.base_lot:
             errors.append("MAX_TOTAL_VOLUME must be at least BASE_LOT")
+        if self.max_global_volume <= 0:
+            errors.append("MAX_GLOBAL_VOLUME must be positive")
+        if self.max_global_volume < self.base_lot:
+            errors.append("MAX_GLOBAL_VOLUME must be at least BASE_LOT")
         if self.breaker_close_scope not in {"all", "bot"}:
             errors.append("BREAKER_CLOSE_SCOPE must be 'all' or 'bot'")
         if self.free_margin_buffer < 0:
@@ -223,10 +248,15 @@ class Settings:
             "max_levels": self.max_levels,
             "grid_step_atr": self.grid_step_atr,
             "grid_step_min_points": self.grid_step_min_points,
+            "max_baskets_per_symbol": self.max_baskets_per_symbol,
+            "signal_risk_percent": self.signal_risk_percent,
+            "basket_risk_atr": self.basket_risk_atr,
+            "basket_tp_ladder_atr": self.basket_tp_ladder_atr,
             "basket_tp_atr": self.basket_tp_atr,
             "basket_tp_min_points": self.basket_tp_min_points,
             "max_daily_drawdown": self.max_daily_drawdown,
             "max_total_volume": self.max_total_volume,
+            "max_global_volume": self.max_global_volume,
             "breaker_close_scope": self.breaker_close_scope,
             "magic": self.magic,
             "dry_run": self.dry_run,

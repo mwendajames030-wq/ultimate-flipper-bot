@@ -139,6 +139,7 @@ class FlipperBot:
         self.strategy = FlipperStrategy(settings)
         self.baskets = BasketManager(settings)
         self.risk = RiskManager(settings)
+        self.bot_magics = self.baskets.bot_magics()
 
     # ------------------------------------------------------------------
     # Public entry points
@@ -201,7 +202,7 @@ class FlipperBot:
 
             positions = self.client.get_positions()
             bot_positions = [
-                p for p in positions if p.magic == self.settings.magic
+                p for p in positions if p.magic in self.bot_magics
             ]
             baskets = self.baskets.build_baskets(bot_positions)
 
@@ -210,7 +211,7 @@ class FlipperBot:
             for symbol in self.settings.symbols:
                 try:
                     symbols_state[symbol] = self._process_symbol(
-                        symbol, account, baskets, actions
+                        symbol, account, daily, baskets, actions
                     )
                 except Exception as exc:
                     message = redact(
@@ -297,9 +298,10 @@ class FlipperBot:
                     signal = self.strategy.evaluate(candles)
                     tick = self.client.get_tick(symbol)
                     info = self.client.get_symbol_info(symbol)
-                    positions = self.client.get_positions(
-                        symbol=symbol, magic=self.settings.magic
-                    )
+                    positions = self.client.get_positions(symbol=symbol)
+                    positions = [
+                        p for p in positions if p.magic in self.bot_magics
+                    ]
                     baskets = self.baskets.build_baskets(positions)
                     basket = self.baskets.basket_for(baskets, symbol)
                     target_tp = None
@@ -318,6 +320,7 @@ class FlipperBot:
                         "symbol": info.to_dict(),
                         "candles": len(candles),
                         "basket": basket.to_dict() if basket else None,
+                        "baskets": [b.to_dict() for b in baskets],
                         "basket_tp": target_tp,
                     }
                 except Exception as exc:
@@ -343,6 +346,7 @@ class FlipperBot:
         self,
         symbol: str,
         account: Account,
+        daily: DailyState,
         baskets: list[Basket],
         actions: list[dict],
     ) -> dict:
@@ -350,7 +354,9 @@ class FlipperBot:
         signal = self.strategy.evaluate(candles)
         tick = self.client.get_tick(symbol)
         info = self.client.get_symbol_info(symbol)
-        basket = self.baskets.basket_for(baskets, symbol)
+        symbol_baskets = self.baskets.baskets_for_symbol(baskets, symbol)
+        global_volume = self.baskets.global_volume(baskets)
+        free_margin = account.margin_free
 
         symbol_state: dict[str, Any] = {
             "price": round(tick.mid, info.digits),
@@ -362,55 +368,78 @@ class FlipperBot:
             "atr": round(signal.atr, 5) if signal.atr is not None else None,
             "signal": signal.to_dict(),
             "basket": None,
+            "baskets": [],
             "chart": [
                 candle.to_dict()
                 for candle in candles[-self.settings.chart_candles :]
             ],
         }
 
-        if basket is not None:
-            target_tp = self._update_basket_tp(
-                symbol, basket, signal.atr, info, tick, actions
-            )
-            entry_price = tick.ask if basket.direction == "BUY" else tick.bid
-            if self.baskets.should_add(
-                basket, entry_price, signal.atr, info
-            ):
-                can_add, reason, next_lot = self.baskets.can_add_level(
-                    basket,
-                    info,
-                    tick,
-                    account.margin_free,
-                    account.leverage,
+        if symbol_baskets:
+            for basket in symbol_baskets:
+                target_tp = self._update_basket_tp(
+                    symbol, basket, signal.atr, info, tick, actions
                 )
-                if can_add:
-                    result = self._place(
-                        symbol,
-                        basket.direction,
-                        next_lot,
-                        target_tp,
-                        comment=f"FLIP-L{basket.levels + 1}",
-                        actions=actions,
+                entry_price = (
+                    tick.ask if basket.direction == "BUY" else tick.bid
+                )
+                if self.baskets.should_add(
+                    basket, entry_price, signal.atr, info
+                ):
+                    can_add, reason, next_lot = self.baskets.can_add_level(
+                        basket,
+                        info,
+                        tick,
+                        free_margin,
+                        account.leverage,
+                        global_volume=global_volume,
                     )
-                    if result is None or result.ok:
-                        self._rebalance_after_fill(symbol, signal.atr, actions)
+                    if can_add:
+                        result = self._place(
+                            symbol,
+                            basket.direction,
+                            next_lot,
+                            target_tp,
+                            comment=f"{basket.name}-L{basket.levels + 1}",
+                            actions=actions,
+                            magic=basket.magic,
+                            slot=basket.slot,
+                        )
+                        if result is None or result.ok:
+                            global_volume += next_lot
+                            margin = self.baskets.required_margin(
+                                next_lot,
+                                entry_price,
+                                info,
+                                account.leverage,
+                            )
+                            free_margin -= margin * (
+                                1.0 + self.settings.free_margin_buffer
+                            )
+                            self._rebalance_after_fill(
+                                symbol, signal.atr, actions
+                            )
+                    else:
+                        record(
+                            actions,
+                            "grid_skip",
+                            symbol=symbol,
+                            basket=basket.name,
+                            slot=basket.slot,
+                            reason=reason,
+                            levels=basket.levels,
+                        )
                 else:
                     record(
                         actions,
-                        "grid_skip",
+                        "hold",
                         symbol=symbol,
-                        reason=reason,
+                        basket=basket.name,
+                        slot=basket.slot,
+                        direction=basket.direction,
                         levels=basket.levels,
+                        tp=round(target_tp, info.digits),
                     )
-            else:
-                record(
-                    actions,
-                    "hold",
-                    symbol=symbol,
-                    direction=basket.direction,
-                    levels=basket.levels,
-                    tp=round(target_tp, info.digits),
-                )
         elif signal.direction:
             entry_price = (
                 tick.ask if signal.direction == "BUY" else tick.bid
@@ -424,52 +453,17 @@ class FlipperBot:
                     spread_points=round(tick.spread / info.point, 1),
                 )
             else:
-                volume = self.baskets.round_volume(
-                    self.settings.base_lot, info
+                self._open_basket_burst(
+                    symbol,
+                    signal.direction,
+                    signal,
+                    tick,
+                    info,
+                    account,
+                    daily,
+                    baskets,
+                    actions,
                 )
-                if volume > self.settings.max_total_volume + 1e-9:
-                    record(
-                        actions,
-                        "entry_skip",
-                        symbol=symbol,
-                        reason="base lot exceeds MAX_TOTAL_VOLUME",
-                    )
-                else:
-                    margin = self.baskets.required_margin(
-                        volume, entry_price, info, account.leverage
-                    )
-                    needed = margin * (
-                        1.0 + self.settings.free_margin_buffer
-                    )
-                    if account.margin_free < needed:
-                        record(
-                            actions,
-                            "entry_skip",
-                            symbol=symbol,
-                            reason="insufficient free margin",
-                            required=round(needed, 2),
-                            free=round(account.margin_free, 2),
-                        )
-                    else:
-                        target_tp = self.baskets.compute_tp(
-                            signal.direction,
-                            entry_price,
-                            signal.atr,
-                            info,
-                            tick,
-                        )
-                        result = self._place(
-                            symbol,
-                            signal.direction,
-                            volume,
-                            target_tp,
-                            comment="FLIP-L1",
-                            actions=actions,
-                        )
-                        if result is None or result.ok:
-                            self._rebalance_after_fill(
-                                symbol, signal.atr, actions
-                            )
         else:
             record(
                 actions,
@@ -479,14 +473,152 @@ class FlipperBot:
                 reason=signal.reason,
             )
 
-        refreshed_positions = self.client.get_positions(
-            symbol=symbol, magic=self.settings.magic
-        )
+        refreshed_positions = self.client.get_positions(symbol=symbol)
+        refreshed_positions = [
+            p for p in refreshed_positions if p.magic in self.bot_magics
+        ]
         refreshed_baskets = self.baskets.build_baskets(refreshed_positions)
-        refreshed = self.baskets.basket_for(refreshed_baskets, symbol)
-        if refreshed is not None:
-            symbol_state["basket"] = refreshed.to_dict()
+        refreshed = self.baskets.baskets_for_symbol(
+            refreshed_baskets, symbol
+        )
+        symbol_state["baskets"] = [b.to_dict() for b in refreshed]
+        if refreshed:
+            symbol_state["basket"] = refreshed[0].to_dict()
         return symbol_state
+
+    def _open_basket_burst(
+        self,
+        symbol: str,
+        direction: str,
+        signal: Any,
+        tick: Tick,
+        info: SymbolInfo,
+        account: Account,
+        daily: DailyState,
+        baskets: list[Basket],
+        actions: list[dict],
+    ) -> None:
+        """Open an account-sized burst of independent baskets."""
+
+        volume = self.baskets.round_volume(self.settings.base_lot, info)
+        if volume > self.settings.max_total_volume + 1e-9:
+            record(
+                actions,
+                "entry_skip",
+                symbol=symbol,
+                reason="base lot exceeds MAX_TOTAL_VOLUME",
+            )
+            return
+
+        max_slots = max(1, self.settings.max_baskets_per_symbol)
+        global_volume = self.baskets.global_volume(baskets)
+        free_margin = account.margin_free
+        entry_price = tick.ask if direction == "BUY" else tick.bid
+        if self.settings.entry_mode == "always":
+            threshold = 50.0
+        elif direction == "BUY":
+            threshold = self.settings.rsi_oversold
+        else:
+            threshold = self.settings.rsi_overbought
+        rsi = signal.rsi
+        if rsi is None:
+            strength = 0.75
+        else:
+            distance = abs(float(rsi) - threshold)
+            strength = min(1.0, 0.5 + distance / 40.0)
+
+        wanted, sizing = self.baskets.adaptive_basket_count(
+            equity=account.equity,
+            free_margin=free_margin,
+            leverage=account.leverage,
+            direction=direction,
+            atr=signal.atr,
+            symbol=info,
+            tick=tick,
+            global_volume=global_volume,
+            drawdown_pct=daily.drawdown_pct,
+            signal_strength=strength,
+        )
+        record(
+            actions,
+            "basket_plan",
+            symbol=symbol,
+            direction=direction,
+            **sizing,
+        )
+        if wanted <= 0:
+            record(
+                actions,
+                "entry_skip",
+                symbol=symbol,
+                reason="adaptive sizer found no safe basket budget",
+                **sizing,
+            )
+            return
+
+        opened = 0
+
+        for slot in range(max_slots):
+            if opened >= wanted:
+                break
+            magic = self.baskets.magic_for(symbol, slot)
+            if any(b.magic == magic for b in baskets):
+                continue
+            can_open, reason = self.baskets.can_open_basket(
+                volume,
+                entry_price,
+                info,
+                free_margin,
+                account.leverage,
+                global_volume,
+            )
+            if not can_open:
+                record(
+                    actions,
+                    "entry_skip",
+                    symbol=symbol,
+                    basket=f"B{slot + 1}",
+                    slot=slot,
+                    reason=reason,
+                )
+                if "global volume" in reason:
+                    break
+                continue
+
+            target_tp = self.baskets.compute_tp(
+                direction,
+                entry_price,
+                signal.atr,
+                info,
+                tick,
+                slot=slot,
+            )
+            result = self._place(
+                symbol,
+                direction,
+                volume,
+                target_tp,
+                comment=f"FLIP-B{slot + 1}-L1",
+                actions=actions,
+                magic=magic,
+                slot=slot,
+            )
+            if result is not None and not result.ok:
+                # A rejected order should not burn the whole burst on the same
+                # broker error, but it also must not pretend the basket exists.
+                break
+
+            opened += 1
+            global_volume += volume
+            margin = self.baskets.required_margin(
+                volume, entry_price, info, account.leverage
+            )
+            free_margin -= margin * (
+                1.0 + self.settings.free_margin_buffer
+            )
+
+        if opened:
+            self._rebalance_after_fill(symbol, signal.atr, actions)
 
     def _update_basket_tp(
         self,
@@ -506,6 +638,8 @@ class FlipperBot:
                     actions,
                     "tp_update",
                     symbol=symbol,
+                    basket=basket.name,
+                    slot=basket.slot,
                     ticket=position.ticket,
                     old_tp=round(position.tp, info.digits),
                     new_tp=round(target_tp, info.digits),
@@ -522,6 +656,8 @@ class FlipperBot:
                 actions,
                 "tp_update",
                 symbol=symbol,
+                basket=basket.name,
+                slot=basket.slot,
                 ticket=position.ticket,
                 old_tp=round(position.tp, info.digits),
                 new_tp=round(target_tp, info.digits),
@@ -533,16 +669,15 @@ class FlipperBot:
     def _rebalance_after_fill(
         self, symbol: str, atr: float | None, actions: list[dict]
     ) -> None:
-        positions = self.client.get_positions(
-            symbol=symbol, magic=self.settings.magic
-        )
+        positions = self.client.get_positions(symbol=symbol)
+        positions = [p for p in positions if p.magic in self.bot_magics]
         baskets = self.baskets.build_baskets(positions)
-        basket = self.baskets.basket_for(baskets, symbol)
-        if basket is None:
-            return
         info = self.client.get_symbol_info(symbol)
         tick = self.client.get_tick(symbol)
-        self._update_basket_tp(symbol, basket, atr, info, tick, actions)
+        for basket in self.baskets.baskets_for_symbol(baskets, symbol):
+            self._update_basket_tp(
+                symbol, basket, atr, info, tick, actions
+            )
 
     def _place(
         self,
@@ -552,7 +687,12 @@ class FlipperBot:
         tp: float,
         comment: str,
         actions: list[dict],
+        magic: int | None = None,
+        slot: int = 0,
     ) -> OrderResult | None:
+        order_magic = int(
+            magic if magic is not None else self.settings.magic
+        )
         if self.settings.dry_run:
             record(
                 actions,
@@ -562,6 +702,8 @@ class FlipperBot:
                 volume=round(volume, 4),
                 tp=round(tp, 5),
                 comment=comment,
+                magic=order_magic,
+                slot=slot,
                 dry_run=True,
             )
             return None
@@ -572,7 +714,7 @@ class FlipperBot:
             volume,
             tp=tp,
             comment=comment,
-            magic=self.settings.magic,
+            magic=order_magic,
         )
         record(
             actions,
@@ -582,6 +724,8 @@ class FlipperBot:
             volume=round(volume, 4),
             tp=round(tp, 5),
             comment=comment,
+            magic=order_magic,
+            slot=slot,
             ok=result.ok,
             retcode=result.retcode,
             order=result.order,
@@ -602,7 +746,7 @@ class FlipperBot:
         positions = self.client.get_positions()
         if self.settings.breaker_close_scope == "bot":
             positions = [
-                p for p in positions if p.magic == self.settings.magic
+                p for p in positions if p.magic in self.bot_magics
             ]
         if not positions:
             return
@@ -618,6 +762,7 @@ class FlipperBot:
         results = self.client.close_all(
             scope=self.settings.breaker_close_scope,
             magic=self.settings.magic,
+            magics=self.bot_magics,
         )
         for position, result in results:
             record(
@@ -644,7 +789,7 @@ class FlipperBot:
     ) -> dict:
         positions = self.client.get_positions()
         bot_positions = [
-            p for p in positions if p.magic == self.settings.magic
+            p for p in positions if p.magic in self.bot_magics
         ]
         baskets = self.baskets.build_baskets(bot_positions)
         state["mode"] = self.mode

@@ -960,6 +960,9 @@ st.sidebar.caption(
     f"Timeframe: {config.get('timeframe', 'M15')}  \n"
     f"Base lot: {config.get('base_lot', '-')}  \n"
     f"Max levels: {config.get('max_levels', '-')}  \n"
+    f"Max baskets: {config.get('max_baskets_per_symbol', '-')}  \n"
+    f"Signal risk: {config.get('signal_risk_percent', '-')}%  \n"
+    f"Global volume cap: {config.get('max_global_volume', '-')} lots  \n"
     f"Drawdown limit: {config.get('max_daily_drawdown', '-')}%"
 )
 
@@ -978,9 +981,9 @@ st.markdown(
             <div class="eyebrow">AI trading operations / MT5 automation</div>
             <h1>{esc(company_name)}</h1>
             <p>
-              {esc(tagline)}. M15 RSI(7) entries, ATR-spaced grid adds, one
-              take profit for the whole basket, and a daily drawdown circuit
-              breaker.
+              {esc(tagline)}. M15 RSI(7) entries, ATR-spaced grid adds, adaptive
+              independent baskets, each with its own take profit, and a daily
+              drawdown circuit breaker.
             </p>
           </div>
         </div>
@@ -1400,12 +1403,13 @@ else:
     for basket in baskets:
         direction = basket.get("direction") or "-"
         symbol = basket.get("symbol") or "-"
+        basket_name = basket.get("name") or f"B{int(basket.get('slot') or 0) + 1}"
         side_class = "green" if direction == "BUY" else "red"
         st.markdown(
             f"""
             <div class="card">
               <div class="basket-head">
-                <div class="basket-title">{esc(symbol)} / {esc(direction)}</div>
+                <div class="basket-title">{esc(symbol)} / {esc(direction)} / {esc(basket_name)}</div>
                 <div class="basket-meta">
                   {esc(basket.get("levels"))} levels /
                   {number(basket.get("volume"), 2)} lots /

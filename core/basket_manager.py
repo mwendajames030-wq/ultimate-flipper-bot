@@ -21,10 +21,16 @@ class Basket:
     tp: float | None
     profit: float
     opened_at: int
+    magic: int = 0
+    slot: int = 0
 
     @property
     def levels(self) -> int:
         return len(self.positions)
+
+    @property
+    def name(self) -> str:
+        return f"B{self.slot + 1}"
 
     @property
     def tickets(self) -> tuple[int, ...]:
@@ -34,6 +40,9 @@ class Basket:
         return {
             "symbol": self.symbol,
             "direction": self.direction,
+            "name": self.name,
+            "magic": self.magic,
+            "slot": self.slot,
             "levels": self.levels,
             "volume": round(self.volume, 4),
             "avg_entry": round(self.avg_entry, 5),
@@ -50,18 +59,58 @@ class BasketManager:
         self.settings = settings
 
     # ------------------------------------------------------------------
+    # Basket identity
+    # ------------------------------------------------------------------
+    def magic_for(self, symbol: str, slot: int) -> int:
+        """Stable magic number for a symbol/slot pair.
+
+        Slot zero keeps the original ``MAGIC`` so positions opened before
+        multi-basket mode are still recognised.  Each additional symbol gets a
+        1000-wide block, and each basket slot gets one number inside it.
+        """
+
+        symbol = symbol.upper()
+        try:
+            symbol_index = tuple(
+                s.upper() for s in self.settings.symbols
+            ).index(symbol)
+        except ValueError:
+            symbol_index = 0
+        base = int(self.settings.magic) + symbol_index * 1000
+        return base + max(0, int(slot))
+
+    def slot_for_magic(self, magic: int, symbol: str) -> int:
+        base = self.magic_for(symbol, 0)
+        return max(0, int(magic) - base)
+
+    def bot_magics(self) -> set[int]:
+        magics: set[int] = set()
+        # Recognise the whole 1000-slot block per symbol, not only the slots
+        # currently enabled.  Lowering MAX_BASKETS_PER_SYMBOL must never orphan
+        # positions that were opened under a higher setting.
+        for symbol in self.settings.symbols:
+            for slot in range(1000):
+                magics.add(self.magic_for(symbol, slot))
+        magics.add(int(self.settings.magic))
+        return magics
+
+    # ------------------------------------------------------------------
     # Construction
     # ------------------------------------------------------------------
     def build_baskets(self, positions: Iterable[Position]) -> list[Basket]:
-        groups: dict[tuple[str, str], list[Position]] = {}
+        groups: dict[tuple[int, str, str], list[Position]] = {}
         for position in positions:
             if position.volume <= 0:
                 continue
-            key = (position.symbol.upper(), position.side)
+            key = (
+                int(position.magic),
+                position.symbol.upper(),
+                position.side,
+            )
             groups.setdefault(key, []).append(position)
 
         baskets: list[Basket] = []
-        for (symbol, direction), group in groups.items():
+        for (magic, symbol, direction), group in groups.items():
             ordered = sorted(group, key=lambda p: (p.time, p.ticket))
             total_volume = sum(p.volume for p in ordered)
             if total_volume <= 0:
@@ -82,18 +131,140 @@ class BasketManager:
                     tp=tp,
                     profit=sum(p.profit + p.swap for p in ordered),
                     opened_at=ordered[0].time,
+                    magic=magic,
+                    slot=self.slot_for_magic(magic, symbol),
                 )
             )
-        return baskets
+        return sorted(
+            baskets,
+            key=lambda b: (b.symbol, b.slot, b.opened_at, b.magic),
+        )
+
+    def baskets_for_symbol(
+        self, baskets: Sequence[Basket], symbol: str
+    ) -> list[Basket]:
+        symbol = symbol.upper()
+        return sorted(
+            [b for b in baskets if b.symbol.upper() == symbol],
+            key=lambda b: (b.slot, b.opened_at),
+        )
 
     def basket_for(self, baskets: Sequence[Basket], symbol: str) -> Basket | None:
-        symbol = symbol.upper()
-        matches = [b for b in baskets if b.symbol.upper() == symbol]
+        """Return the oldest basket for a symbol.
+
+        Kept for the single-basket code paths and the check command.  The live
+        engine uses :meth:`baskets_for_symbol` so every basket is managed.
+        """
+
+        matches = self.baskets_for_symbol(baskets, symbol)
         if not matches:
             return None
-        # One direction per symbol is the expected state.  If a manual trade
-        # created the opposite direction, manage the older basket first.
         return sorted(matches, key=lambda b: b.opened_at)[0]
+
+    def global_volume(self, baskets: Sequence[Basket]) -> float:
+        return sum(b.volume for b in baskets)
+
+    def adaptive_basket_count(
+        self,
+        *,
+        equity: float,
+        free_margin: float,
+        leverage: int,
+        direction: str,
+        atr: float | None,
+        symbol: SymbolInfo,
+        tick: Tick,
+        global_volume: float,
+        drawdown_pct: float,
+        signal_strength: float = 1.0,
+    ) -> tuple[int, dict]:
+        """Decide how many independent baskets this signal can safely open.
+
+        The count is the smallest of six budgets: hard slot ceiling, equity
+        risk, remaining daily-drawdown room, global volume, free margin, and a
+        volatility-scaled per-basket risk estimate.  Every input comes from the
+        live account, so a small or stressed account opens fewer baskets.
+        """
+
+        volume = self.round_volume(self.settings.base_lot, symbol)
+        if volume <= 0:
+            return 0, {"reason": "base lot rounds to zero"}
+
+        entry_price = tick.ask if direction == "BUY" else tick.bid
+        atr_used = max(0.0, atr or 0.0)
+        if atr_used <= 0:
+            atr_used = max(symbol.point * 10.0, tick.mid * 0.0005)
+        contract = symbol.contract_size or 1.0
+        risk_per_basket = (
+            volume
+            * contract
+            * atr_used
+            * max(0.01, self.settings.basket_risk_atr)
+        )
+        strength = min(1.0, max(0.0, signal_strength))
+
+        risk_budget = (
+            max(0.0, equity)
+            * self.settings.signal_risk_percent
+            / 100.0
+            * strength
+        )
+        risk_slots = (
+            int(risk_budget / risk_per_basket)
+            if risk_per_basket > 0
+            else 0
+        )
+
+        drawdown_room = max(
+            0.0,
+            self.settings.max_daily_drawdown - max(0.0, drawdown_pct),
+        )
+        drawdown_budget = max(0.0, equity) * drawdown_room / 100.0
+        drawdown_slots = (
+            int(drawdown_budget / risk_per_basket)
+            if risk_per_basket > 0
+            else 0
+        )
+
+        volume_room = max(
+            0.0, self.settings.max_global_volume - global_volume
+        )
+        volume_slots = int(volume_room / volume + 1e-9)
+
+        margin = self.required_margin(
+            volume, entry_price, symbol, leverage
+        )
+        margin_needed = margin * (
+            1.0 + self.settings.free_margin_buffer
+        )
+        margin_slots = (
+            int(max(0.0, free_margin) / margin_needed)
+            if margin_needed > 0
+            else self.settings.max_baskets_per_symbol
+        )
+
+        count = max(
+            0,
+            min(
+                self.settings.max_baskets_per_symbol,
+                risk_slots,
+                drawdown_slots,
+                volume_slots,
+                margin_slots,
+            ),
+        )
+        details = {
+            "count": count,
+            "risk_budget": round(risk_budget, 2),
+            "risk_per_basket": round(risk_per_basket, 2),
+            "risk_slots": risk_slots,
+            "drawdown_slots": drawdown_slots,
+            "volume_slots": volume_slots,
+            "margin_slots": margin_slots,
+            "signal_strength": round(strength, 2),
+            "atr_used": round(atr_used, 5),
+        }
+        return count, details
 
     # ------------------------------------------------------------------
     # Grid and sizing
@@ -185,8 +356,18 @@ class BasketManager:
         atr: float | None,
         symbol: SymbolInfo,
         tick: Tick,
+        slot: int = 0,
     ) -> float:
         buffer = self.tp_buffer(atr, symbol, tick)
+        # Multi-basket take-profit ladder.  Basket 1 takes the base target,
+        # basket 2 a little farther, and so on.  This gives every independent
+        # basket its own exit instead of closing every ticket at the same tick.
+        ladder = (
+            max(0, int(slot))
+            * max(0.0, atr or 0.0)
+            * max(0.0, self.settings.basket_tp_ladder_atr)
+        )
+        buffer += ladder
         if direction == "BUY":
             target = reference_price + buffer
         else:
@@ -201,7 +382,12 @@ class BasketManager:
         tick: Tick,
     ) -> float:
         return self.compute_tp(
-            basket.direction, basket.avg_entry, atr, symbol, tick
+            basket.direction,
+            basket.avg_entry,
+            atr,
+            symbol,
+            tick,
+            slot=basket.slot,
         )
 
     def needs_tp_update(
@@ -232,6 +418,7 @@ class BasketManager:
         tick: Tick,
         free_margin: float,
         leverage: int,
+        global_volume: float | None = None,
     ) -> tuple[bool, str, float]:
         if basket.levels >= self.settings.max_levels:
             return False, f"max levels reached ({self.settings.max_levels})", 0.0
@@ -243,6 +430,14 @@ class BasketManager:
                 f"max total volume {self.settings.max_total_volume} would be exceeded",
                 0.0,
             )
+        if global_volume is not None:
+            projected = global_volume + next_lot
+            if projected > self.settings.max_global_volume + 1e-9:
+                return (
+                    False,
+                    f"max global volume {self.settings.max_global_volume} would be exceeded",
+                    0.0,
+                )
 
         entry_price = tick.ask if basket.direction == "BUY" else tick.bid
         margin = self.required_margin(next_lot, entry_price, symbol, leverage)
@@ -254,3 +449,26 @@ class BasketManager:
                 0.0,
             )
         return True, "ok", next_lot
+
+    def can_open_basket(
+        self,
+        volume: float,
+        entry_price: float,
+        symbol: SymbolInfo,
+        free_margin: float,
+        leverage: int,
+        global_volume: float,
+    ) -> tuple[bool, str]:
+        if global_volume + volume > self.settings.max_global_volume + 1e-9:
+            return (
+                False,
+                f"max global volume {self.settings.max_global_volume} would be exceeded",
+            )
+        margin = self.required_margin(volume, entry_price, symbol, leverage)
+        needed = margin * (1.0 + self.settings.free_margin_buffer)
+        if free_margin < needed:
+            return (
+                False,
+                f"free margin {free_margin:.2f} below required {needed:.2f}",
+            )
+        return True, "ok"

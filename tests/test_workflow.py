@@ -96,6 +96,11 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("LOOP_INTERVAL", env)
         self.assertIn("MAX_SECONDS", env)
         self.assertIn("STATE_SYNC_INTERVAL", env)
+        self.assertIn("MAX_BASKETS_PER_SYMBOL", env)
+        self.assertIn("SIGNAL_RISK_PERCENT", env)
+        self.assertIn("BASKET_RISK_ATR", env)
+        self.assertIn("BASKET_TP_LADDER_ATR", env)
+        self.assertIn("MAX_GLOBAL_VOLUME", env)
 
     def test_restarts_stream_after_check(self):
         step = self._step("Restart continuous stream after check")

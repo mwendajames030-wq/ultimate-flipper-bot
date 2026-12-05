@@ -92,6 +92,11 @@ jobs:
       BASE_LOT: ${{ vars.BASE_LOT || '0.01' }}
       MARTINGALE_MULT: ${{ vars.MARTINGALE_MULT || '1.6' }}
       MAX_LEVELS: ${{ vars.MAX_LEVELS || '6' }}
+      MAX_BASKETS_PER_SYMBOL: ${{ vars.MAX_BASKETS_PER_SYMBOL || '100' }}
+      SIGNAL_RISK_PERCENT: ${{ vars.SIGNAL_RISK_PERCENT || '10' }}
+      BASKET_RISK_ATR: ${{ vars.BASKET_RISK_ATR || '0.75' }}
+      BASKET_TP_LADDER_ATR: ${{ vars.BASKET_TP_LADDER_ATR || '0.10' }}
+      MAX_GLOBAL_VOLUME: ${{ vars.MAX_GLOBAL_VOLUME || '0.5' }}
       GRID_STEP_ATR: ${{ vars.GRID_STEP_ATR || '0.75' }}
       BASKET_TP_ATR: ${{ vars.BASKET_TP_ATR || '0.15' }}
       BASKET_TP_SPREAD_MULT: ${{ vars.BASKET_TP_SPREAD_MULT || '1.5' }}

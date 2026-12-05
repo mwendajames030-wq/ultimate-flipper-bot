@@ -210,6 +210,144 @@ class BasketTests(unittest.TestCase):
         self.assertIsNotNone(chosen)
         self.assertEqual(chosen.opened_at, 10)
 
+    def test_magic_numbers_are_stable_per_slot(self):
+        settings = Settings(
+            symbols=("BTCUSD",),
+            magic=20_261_205,
+            max_baskets_per_symbol=3,
+        )
+        manager = BasketManager(settings)
+        self.assertEqual(manager.magic_for("BTCUSD", 0), 20_261_205)
+        self.assertEqual(manager.magic_for("BTCUSD", 2), 20_261_207)
+        self.assertEqual(manager.slot_for_magic(20_261_207, "BTCUSD"), 2)
+        magics = manager.bot_magics()
+        self.assertIn(20_261_205, magics)
+        self.assertIn(20_261_999, magics)
+
+    def test_build_baskets_groups_by_magic(self):
+        settings = Settings(
+            symbols=("BTCUSD",),
+            magic=20_261_205,
+            max_baskets_per_symbol=3,
+        )
+        manager = BasketManager(settings)
+        positions = [
+            make_position(1, 0.01, 100.0, 1),
+            make_position(2, 0.02, 99.0, 2),
+            Position(
+                ticket=3,
+                symbol="BTCUSD",
+                side="BUY",
+                volume=0.01,
+                price_open=101.0,
+                price_current=101.0,
+                tp=102.0,
+                magic=20_261_206,
+                time=3,
+            ),
+        ]
+        baskets = manager.build_baskets(positions)
+        self.assertEqual(len(baskets), 2)
+        self.assertEqual([b.slot for b in baskets], [0, 1])
+        self.assertEqual(baskets[0].levels, 2)
+        self.assertEqual(baskets[1].levels, 1)
+
+    def test_tp_ladder_spaces_independent_baskets(self):
+        settings = Settings(
+            symbols=("BTCUSD",),
+            basket_tp_atr=0.15,
+            basket_tp_spread_mult=1.5,
+            basket_tp_ladder_atr=0.10,
+            max_baskets_per_symbol=5,
+        )
+        manager = BasketManager(settings)
+        base = manager.compute_tp(
+            "BUY", 100.0, 10.0, self.info, self.tick, slot=0
+        )
+        second = manager.compute_tp(
+            "BUY", 100.0, 10.0, self.info, self.tick, slot=2
+        )
+        self.assertAlmostEqual(base, 103.0)
+        self.assertAlmostEqual(second, 105.0)
+
+    def test_adaptive_count_scales_with_account_equity(self):
+        settings = Settings(
+            symbols=("BTCUSD",),
+            base_lot=0.01,
+            max_baskets_per_symbol=100,
+            signal_risk_percent=10.0,
+            basket_risk_atr=0.75,
+            max_daily_drawdown=30.0,
+            max_global_volume=0.5,
+            free_margin_buffer=0.5,
+        )
+        manager = BasketManager(settings)
+        info = replace(
+            self.info,
+            contract_size=1.0,
+            volume_max=100.0,
+        )
+        tick = Tick(bid=44_000.0, ask=44_010.0)
+
+        large, large_details = manager.adaptive_basket_count(
+            equity=10_000.0,
+            free_margin=10_000.0,
+            leverage=10_000,
+            direction="BUY",
+            atr=600.0,
+            symbol=info,
+            tick=tick,
+            global_volume=0.0,
+            drawdown_pct=0.0,
+            signal_strength=1.0,
+        )
+        small, small_details = manager.adaptive_basket_count(
+            equity=780.0,
+            free_margin=780.0,
+            leverage=10_000,
+            direction="BUY",
+            atr=600.0,
+            symbol=info,
+            tick=tick,
+            global_volume=0.0,
+            drawdown_pct=0.0,
+            signal_strength=1.0,
+        )
+
+        self.assertGreater(large, small)
+        self.assertGreater(large_details["risk_budget"], 0)
+        self.assertGreater(small_details["risk_per_basket"], 0)
+        self.assertEqual(large, 50)  # global volume ceiling, not 100 slots
+        self.assertLessEqual(small, 20)
+
+    def test_global_volume_blocks_grid_add(self):
+        settings = Settings(
+            base_lot=0.01,
+            martingale_mult=1.6,
+            max_levels=10,
+            grid_step_atr=0.75,
+            basket_tp_atr=0.15,
+            max_total_volume=10.0,
+            max_global_volume=0.05,
+            free_margin_buffer=0.5,
+        )
+        manager = BasketManager(settings)
+        positions = [
+            make_position(1, 0.01, 100.0, 1),
+            make_position(2, 0.03, 99.0, 2),
+        ]
+        basket = manager.build_baskets(positions)[0]
+        allowed, reason, _ = manager.can_add_level(
+            basket,
+            self.info,
+            self.tick,
+            10_000.0,
+            100,
+            global_volume=0.04,
+        )
+        self.assertFalse(allowed)
+        self.assertIn("max global volume", reason)
+
 
 if __name__ == "__main__":
     unittest.main()

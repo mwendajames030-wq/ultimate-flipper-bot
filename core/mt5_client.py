@@ -504,12 +504,18 @@ class MT5Client:
         return result
 
     def close_all(
-        self, scope: str = "bot", magic: int | None = None
+        self,
+        scope: str = "bot",
+        magic: int | None = None,
+        magics: set[int] | None = None,
     ) -> list[tuple[Position, OrderResult]]:
-        magic = magic if magic is not None else self.settings.magic
         positions = self.get_positions()
         if scope == "bot":
-            positions = [p for p in positions if p.magic == magic]
+            if magics is not None:
+                positions = [p for p in positions if p.magic in magics]
+            else:
+                magic = magic if magic is not None else self.settings.magic
+                positions = [p for p in positions if p.magic == magic]
         results: list[tuple[Position, OrderResult]] = []
         for position in positions:
             try:

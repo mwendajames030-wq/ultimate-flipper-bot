@@ -90,6 +90,59 @@ class BotSimulationTests(unittest.TestCase):
         self.assertGreater(len(final["history"]), 0)
         self.assertNotIn("password", json.dumps(final).lower())
 
+    def test_multi_basket_burst_opens_independent_baskets(self):
+        settings = make_settings(self.state_path).with_overrides(
+            max_baskets_per_symbol=3,
+            basket_tp_ladder_atr=0.10,
+        )
+        settings.validate(require_credentials=False)
+        sim = SimulatedMT5Client(settings, self.logger, start_index=211)
+        bot = FlipperBot(settings, sim, self.store, self.logger, mode="simulate")
+
+        state = bot.run_once()
+
+        self.assertEqual(len(sim.positions), 3)
+        self.assertEqual(len(state["baskets"]), 3)
+        self.assertEqual(
+            {position.magic for position in sim.positions},
+            {
+                bot.baskets.magic_for("BTCUSD", 0),
+                bot.baskets.magic_for("BTCUSD", 1),
+                bot.baskets.magic_for("BTCUSD", 2),
+            },
+        )
+        tps = {round(position.tp, 2) for position in sim.positions}
+        self.assertEqual(len(tps), 3)
+
+        # A restart rebuilds the same three baskets instead of opening more.
+        bot2 = FlipperBot(
+            settings, sim, self.store, self.logger, mode="simulate"
+        )
+        second = bot2.run_once()
+        self.assertEqual(len(sim.positions), 3)
+        self.assertEqual(len(second["baskets"]), 3)
+
+    def test_global_volume_caps_basket_burst(self):
+        settings = make_settings(self.state_path).with_overrides(
+            max_baskets_per_symbol=3,
+            max_global_volume=0.02,
+        )
+        settings.validate(require_credentials=False)
+        sim = SimulatedMT5Client(settings, self.logger, start_index=211)
+        bot = FlipperBot(settings, sim, self.store, self.logger, mode="simulate")
+
+        state = bot.run_once()
+
+        self.assertEqual(len(sim.positions), 2)
+        self.assertEqual(len(state["baskets"]), 2)
+        self.assertTrue(
+            any(
+                action["action"] == "basket_plan"
+                and action.get("count") == 2
+                for action in state["actions"]
+            )
+        )
+
     def test_dry_run_places_no_orders(self):
         settings = make_settings(self.state_path, dry_run=True)
         settings.validate(require_credentials=False)

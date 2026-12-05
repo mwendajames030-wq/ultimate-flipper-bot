@@ -4,15 +4,16 @@ Native MetaTrader 5 bot with a Martingale basket engine, a GitHub Actions
 execution path, and a password-protected Streamlit control room.
 
 - **Entry:** M15 RSI(7). 30/70 signal mode by default; optional always-in mode.
-- **Basket:** same-direction grid adds, 1.6x the last lot, ATR-spaced.
-- **Exit:** one take profit for the whole basket, computed from the weighted
-  average entry so a small retracement closes every position in profit.
-- **Risk:** 30% daily drawdown circuit breaker closes everything and halts
-  trading until the next UTC day.
+- **Basket:** independent baskets, each with its own magic number and TP. The
+  engine sizes the burst from equity, free margin, drawdown room, ATR and
+  signal strength. Hard ceiling `MAX_BASKETS_PER_SYMBOL`, default 100.
+- **Exit:** every basket has its own take profit, spaced on an ATR ladder.
+- **Risk:** 30% daily drawdown circuit breaker, per-basket volume cap, and a
+  global volume cap across every basket.
 - **Control:** dashboard reads `state.json`, shows equity, baskets, positions,
   BITCOIN candles and RSI, and dispatches the workflow with credentials or
   repository secrets.
-- **Local proof:** deterministic simulator and 66 unit tests, no Windows needed.
+- **Local proof:** deterministic simulator and 90 unit tests, no Windows needed.
 
 ---
 
@@ -65,7 +66,7 @@ ultimate-flipper-bot/
 │   └── state_store.py       # atomic JSON state
 ├── scripts/generate_auth.py # bcrypt master password + cookie key
 ├── strategy/engine.py       # RSI signal
-├── tests/                   # 72 tests
+├── tests/                   # 90 tests
 ├── config.py                # environment settings
 ├── dashboard.py             # Streamlit control room
 ├── main.py                  # --once / --check / --simulate / loop
@@ -90,10 +91,11 @@ The workflow defaults to `ENTRY_MODE=signal`, the original 30/70 trigger.
 The continuous loop still scans every 30 seconds, so a signal is acted on
 immediately instead of waiting for the next 15-minute cron.
 
-`ENTRY_MODE=always` is the aggressive mode. It keeps one basket active per
-symbol: when a basket closes at TP, the next scan re-enters in the
-mean-reversion direction. It can sit in drawdown while the grid works. The 30%
-daily breaker and volume cap still apply. It is not a guarantee of profit.
+`ENTRY_MODE=always` is the aggressive mode. It keeps an adaptive burst of
+baskets active per symbol: when the baskets close at TP, the next scan
+re-enters in the mean-reversion direction. It can sit in drawdown while the
+grid works. The 30% daily breaker, per-basket cap and global volume cap still
+apply. It is not a guarantee of profit.
 
 By default the signal uses the last **closed** M15 bar. MT5 returns the
 still-forming bar as the newest element; using it makes the signal repaint
@@ -128,9 +130,56 @@ volume cap before six levels.
 Guards on every add:
 
 - `MAX_LEVELS` (default 6)
-- `MAX_TOTAL_VOLUME` (default 0.5 lots)
+- `MAX_TOTAL_VOLUME` (default 0.5 lots per basket)
+- `MAX_GLOBAL_VOLUME` (default 0.5 lots across every bot basket)
 - free margin must cover the new position plus `FREE_MARGIN_BUFFER`
 - optional `MAX_SPREAD_POINTS` filter (0 disables it)
+
+### Multi-basket sizing
+
+On a 30/70 signal the bot can open several independent baskets instead of
+one. Each basket gets a unique magic number, its own grid and its own take
+profit. The count is not fixed. The engine reads the live account and takes
+the smallest of:
+
+```
+MAX_BASKETS_PER_SYMBOL                    hard ceiling (default 100)
+SIGNAL_RISK_PERCENT * equity / risk       equity risk budget
+daily drawdown room / risk                circuit-breaker headroom
+(MAX_GLOBAL_VOLUME - open volume) / lot   global volume room
+free margin / margin per basket           broker margin room
+```
+
+Per-basket risk is estimated from volatility:
+
+```
+risk_per_basket = base_lot * contract_size * ATR * BASKET_RISK_ATR
+```
+
+Signal strength scales the risk budget from `0.5` at the 30/70 threshold to
+`1.0` when RSI is 20 points beyond it. A weak signal opens fewer baskets. A
+strong signal on a healthy account opens more. A small account or a basket
+already in drawdown opens fewer, or zero.
+
+Example with a `$780` equity, `ATR=600`, `BASE_LOT=0.01`,
+`BASKET_RISK_ATR=0.75`, and `SIGNAL_RISK_PERCENT=10`:
+
+```
+risk_per_basket = 0.01 * 1 * 600 * 0.75 = $4.50
+risk_budget     = 780 * 10%               = $78
+equity slots    = 78 / 4.50               = 17 baskets
+```
+
+The global volume cap still limits the burst to 50 lots at `0.01` per basket.
+The daily drawdown breaker and free-margin guard can reduce it further.
+
+Only one burst per symbol is active at a time. While any basket remains open,
+new signals are ignored; the engine manages the existing baskets until they
+close. Each basket's TP is spaced by `BASKET_TP_LADDER_ATR`, so basket 1 takes
+the nearest target and later baskets take progressively farther targets.
+
+The account must be a **hedging** account. On a netting account MT5 merges
+same-symbol positions and independent baskets cannot exist as separate tickets.
 
 ### Basket take profit
 
@@ -263,15 +312,20 @@ workflow.
 | `DRY_RUN` | `false` | `true` keeps scheduled runs order-free |
 | `SYMBOLS` | `BITCOIN` | comma-separated symbols |
 | `TIMEFRAME` | `M15` | entry timeframe |
-| `ENTRY_MODE` | `signal` | `signal` uses 30/70; `always` keeps a basket active |
+| `ENTRY_MODE` | `signal` | `signal` uses 30/70; `always` keeps a basket burst active |
 | `BASE_LOT` | `0.01` | first level |
 | `MARTINGALE_MULT` | `1.6` | grid multiplier |
-| `MAX_LEVELS` | `6` | maximum basket levels |
+| `MAX_LEVELS` | `6` | maximum grid levels per basket |
+| `MAX_BASKETS_PER_SYMBOL` | `100` | hard ceiling for independent baskets |
+| `SIGNAL_RISK_PERCENT` | `10` | percent of equity risked per signal burst |
+| `BASKET_RISK_ATR` | `0.75` | ATR multiple used for per-basket risk |
+| `BASKET_TP_LADDER_ATR` | `0.10` | ATR spacing between basket TPs |
 | `GRID_STEP_ATR` | `0.75` | ATR multiple for grid spacing |
 | `BASKET_TP_ATR` | `0.15` | ATR multiple for basket TP |
 | `BASKET_TP_SPREAD_MULT` | `1.5` | spread multiple for TP buffer |
 | `MAX_DAILY_DRAWDOWN` | `30` | percent |
-| `MAX_TOTAL_VOLUME` | `0.5` | lots |
+| `MAX_TOTAL_VOLUME` | `0.5` | lots per basket |
+| `MAX_GLOBAL_VOLUME` | `0.5` | lots across every bot basket |
 | `MAX_SPREAD_POINTS` | `0` | 0 disables |
 | `BREAKER_CLOSE_SCOPE` | `all` | `all` or `bot` |
 | `MAGIC` | `20261205` | bot position tag |
@@ -615,7 +669,8 @@ candles, while still verifying the login.
 
 ### Change risk
 
-Tune `BASE_LOT`, `MARTINGALE_MULT`, `MAX_LEVELS`, `MAX_TOTAL_VOLUME`,
+Tune `BASE_LOT`, `MARTINGALE_MULT`, `MAX_LEVELS`, `MAX_BASKETS_PER_SYMBOL`,
+`SIGNAL_RISK_PERCENT`, `BASKET_RISK_ATR`, `MAX_GLOBAL_VOLUME`,
 `GRID_STEP_ATR`, `BASKET_TP_ATR`, and `MAX_DAILY_DRAWDOWN` through repository
 variables. Run the simulator and a dry run before changing live values.
 
