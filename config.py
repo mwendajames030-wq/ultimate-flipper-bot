@@ -241,6 +241,7 @@ class Settings:
             "rsi_period": self.rsi_period,
             "rsi_oversold": self.rsi_oversold,
             "rsi_overbought": self.rsi_overbought,
+            "entry_mode": self.entry_mode,
             "atr_period": self.atr_period,
             "use_closed_candles": self.use_closed_candles,
             "base_lot": self.base_lot,

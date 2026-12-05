@@ -37,6 +37,7 @@ class SimulatedMT5Client:
         self.digits = 2
         self.leverage = 100
         self.contract_size = 1.0
+        self.margin_mode = 2
 
     # ------------------------------------------------------------------
     # Market series
@@ -208,6 +209,7 @@ class SimulatedMT5Client:
             profit=round(floating, 2),
             currency="USD",
             leverage=self.leverage,
+            margin_mode=self.margin_mode,
             company="Ultimate Flipper",
             name="Simulator",
         )

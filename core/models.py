@@ -78,6 +78,7 @@ class Account:
     profit: float = 0.0
     currency: str = "USD"
     leverage: int = 0
+    margin_mode: int = 0
     company: str = ""
     name: str = ""
 
@@ -94,9 +95,20 @@ class Account:
             profit=_f(_get(info, "profit")),
             currency=str(_get(info, "currency", "USD") or "USD"),
             leverage=_i(_get(info, "leverage")),
+            margin_mode=_i(_get(info, "margin_mode")),
             company=str(_get(info, "company", "") or ""),
             name=str(_get(info, "name", "") or ""),
         )
+
+    @property
+    def margin_mode_name(self) -> str:
+        return {0: "netting", 1: "exchange", 2: "hedging"}.get(
+            self.margin_mode, "unknown"
+        )
+
+    @property
+    def hedging(self) -> bool:
+        return self.margin_mode == 2
 
     def to_dict(self, mask_login: bool = True) -> dict:
         login = self.login
@@ -115,6 +127,8 @@ class Account:
             "profit": round(self.profit, 2),
             "currency": self.currency,
             "leverage": self.leverage,
+            "margin_mode": self.margin_mode,
+            "margin_mode_name": self.margin_mode_name,
             "company": self.company,
             "name": self.name,
         }

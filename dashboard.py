@@ -958,6 +958,7 @@ st.sidebar.markdown('<div class="eyebrow">Config</div>', unsafe_allow_html=True)
 st.sidebar.caption(
     f"Symbols: {', '.join(config.get('symbols') or ['BITCOIN'])}  \n"
     f"Timeframe: {config.get('timeframe', 'M15')}  \n"
+    f"Entry mode: {config.get('entry_mode', 'signal')}  \n"
     f"Base lot: {config.get('base_lot', '-')}  \n"
     f"Max levels: {config.get('max_levels', '-')}  \n"
     f"Max baskets: {config.get('max_baskets_per_symbol', '-')}  \n"
@@ -1163,6 +1164,8 @@ if check_status in ("ok", "warning"):
               <span class="value">{money(check_account.get("equity"), check_currency)}</span></div>
             <div class="verify-item"><span class="label">Leverage</span>
               <span class="value">1:{esc(check_account.get("leverage") or "-")}</span></div>
+            <div class="verify-item"><span class="label">Margin mode</span>
+              <span class="value">{esc(check_account.get("margin_mode_name") or "-")}</span></div>
             <div class="verify-item"><span class="label">Terminal build</span>
               <span class="value">{esc(check_terminal.get("build") or "-")}</span></div>
           </div>

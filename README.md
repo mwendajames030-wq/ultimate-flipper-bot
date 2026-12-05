@@ -13,7 +13,7 @@ execution path, and a password-protected Streamlit control room.
 - **Control:** dashboard reads `state.json`, shows equity, baskets, positions,
   BITCOIN candles and RSI, and dispatches the workflow with credentials or
   repository secrets.
-- **Local proof:** deterministic simulator and 90 unit tests, no Windows needed.
+- **Local proof:** deterministic simulator and 91 unit tests, no Windows needed.
 
 ---
 
@@ -66,7 +66,7 @@ ultimate-flipper-bot/
 │   └── state_store.py       # atomic JSON state
 ├── scripts/generate_auth.py # bcrypt master password + cookie key
 ├── strategy/engine.py       # RSI signal
-├── tests/                   # 90 tests
+├── tests/                   # 91 tests
 ├── config.py                # environment settings
 ├── dashboard.py             # Streamlit control room
 ├── main.py                  # --once / --check / --simulate / loop
@@ -180,6 +180,8 @@ the nearest target and later baskets take progressively farther targets.
 
 The account must be a **hedging** account. On a netting account MT5 merges
 same-symbol positions and independent baskets cannot exist as separate tickets.
+The bot reads `margin_mode` from MT5 and automatically limits a netting account
+to one basket per symbol instead of firing a burst.
 
 ### Basket take profit
 

@@ -122,6 +122,27 @@ class BotSimulationTests(unittest.TestCase):
         self.assertEqual(len(sim.positions), 3)
         self.assertEqual(len(second["baskets"]), 3)
 
+    def test_netting_account_limits_burst_to_one_basket(self):
+        settings = make_settings(self.state_path).with_overrides(
+            max_baskets_per_symbol=3,
+        )
+        settings.validate(require_credentials=False)
+        sim = SimulatedMT5Client(settings, self.logger, start_index=211)
+        sim.margin_mode = 0  # netting account
+        bot = FlipperBot(settings, sim, self.store, self.logger, mode="simulate")
+
+        state = bot.run_once()
+
+        self.assertEqual(len(sim.positions), 1)
+        self.assertEqual(len(state["baskets"]), 1)
+        self.assertTrue(
+            any(
+                action["action"] == "entry_skip"
+                and "merges same-symbol positions" in str(action.get("reason"))
+                for action in state["actions"]
+            )
+        )
+
     def test_global_volume_caps_basket_burst(self):
         settings = make_settings(self.state_path).with_overrides(
             max_baskets_per_symbol=3,

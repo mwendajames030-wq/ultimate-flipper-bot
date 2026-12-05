@@ -539,6 +539,20 @@ class FlipperBot:
             drawdown_pct=daily.drawdown_pct,
             signal_strength=strength,
         )
+        if wanted > 1 and not account.hedging:
+            record(
+                actions,
+                "entry_skip",
+                symbol=symbol,
+                reason=(
+                    f"{account.margin_mode_name} account merges same-symbol "
+                    "positions; limiting burst to one basket"
+                ),
+                requested=wanted,
+            )
+            wanted = 1
+            sizing["count"] = 1
+            sizing["account_slots"] = 1
         record(
             actions,
             "basket_plan",
