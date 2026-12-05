@@ -91,6 +91,10 @@ symbol: when a basket closes at TP, the next 30-second scan re-enters in the
 mean-reversion direction. Set the repository variable `ENTRY_MODE=signal` to
 return to the original 30/70 trigger.
 
+`always` is deliberately more aggressive: it opens a basket immediately and
+can sit in drawdown while the grid works. The 30% daily breaker and volume cap
+still apply. It is not a guarantee of profit; it is a continuous-hunting mode.
+
 By default the signal uses the last **closed** M15 bar. MT5 returns the
 still-forming bar as the newest element; using it makes the signal repaint
 inside the candle. Set `SIGNAL_ON_CLOSED_CANDLES=false` if you want the live
