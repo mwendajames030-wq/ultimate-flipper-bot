@@ -170,7 +170,9 @@ class BasketManager:
         stops_points = max(0, symbol.trade_stops_level) + max(
             0, symbol.trade_freeze_level
         )
-        stops_buffer = stops_points * symbol.point
+        # Keep a 10% cushion so normal tick movement between signal and order
+        # does not turn an exactly-at-the-limit TP into 10016 again.
+        stops_buffer = stops_points * symbol.point * 1.10
         buffer = max(atr_buffer, fixed_buffer, spread_buffer, stops_buffer)
         if buffer <= 0:
             buffer = symbol.point * 10.0

@@ -95,11 +95,11 @@ class BasketTests(unittest.TestCase):
         target = self.manager.compute_tp(
             "BUY", 100.0, atr=10.0, symbol=info, tick=self.tick
         )
-        self.assertAlmostEqual(target, 160.0)
+        self.assertAlmostEqual(target, 166.0)
         target = self.manager.compute_tp(
             "SELL", 100.0, atr=10.0, symbol=info, tick=self.tick
         )
-        self.assertAlmostEqual(target, 40.0)
+        self.assertAlmostEqual(target, 34.0)
 
     def test_grid_step_and_trigger(self):
         positions = [
