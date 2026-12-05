@@ -59,7 +59,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("ENTRY_MODE", env)
         self.assertIn("inputs.rsi_oversold", env["RSI_OVERSOLD"])
         self.assertIn("inputs.rsi_overbought", env["RSI_OVERBOUGHT"])
-        self.assertIn("always", env["ENTRY_MODE"])
+        self.assertIn("signal", env["ENTRY_MODE"])
 
     def test_installs_mt5_silently(self):
         step = self._step("Install MetaTrader 5")
