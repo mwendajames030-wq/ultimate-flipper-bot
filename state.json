@@ -1,16 +1,16 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-05T15:59:12+00:00",
+  "updated_at": "2026-12-05T16:14:47+00:00",
   "mode": "live",
   "account": {
     "login": "****1373",
     "server": "FxPro-MT5 Demo",
-    "balance": 773.47,
-    "equity": 773.39,
-    "margin": 0.04,
-    "margin_free": 773.35,
-    "margin_level": 1933475.0,
-    "profit": -0.08,
+    "balance": 775.75,
+    "equity": 775.75,
+    "margin": 0.0,
+    "margin_free": 775.75,
+    "margin_level": 0.0,
+    "profit": 0.0,
     "currency": "USD",
     "leverage": 10000,
     "company": "FxPro Markets Ltd.",
@@ -19,95 +19,32 @@
   "daily": {
     "date": "2026-12-05",
     "start_equity": 565.39,
-    "peak_equity": 773.57,
+    "peak_equity": 775.75,
     "drawdown_pct": 0.0,
     "halted": false,
     "halt_reason": "",
     "halt_time": null
   },
-  "baskets": [
-    {
-      "symbol": "BITCOIN",
-      "direction": "BUY",
-      "levels": 1,
-      "volume": 0.01,
-      "avg_entry": 42100.32,
-      "last_entry": 42100.32,
-      "tp": 42320.32,
-      "profit": -0.08,
-      "opened_at": 1796493552,
-      "positions": [
-        {
-          "ticket": 410342442,
-          "symbol": "BITCOIN",
-          "side": "BUY",
-          "volume": 0.01,
-          "price_open": 42100.32,
-          "price_current": 42092.59,
-          "sl": 0.0,
-          "tp": 42320.32,
-          "profit": -0.08,
-          "swap": 0.0,
-          "magic": 20261205,
-          "comment": "FLIP-L1",
-          "time": 1796493552
-        }
-      ]
-    }
-  ],
+  "baskets": [],
   "symbols": {
     "BITCOIN": {
-      "price": 42092.59,
-      "bid": 42092.59,
-      "ask": 42092.59,
+      "price": 42256.66,
+      "bid": 42256.66,
+      "ask": 42256.66,
       "spread": 0.0,
       "spread_points": 0.0,
-      "rsi": 49.13,
-      "atr": 821.22061,
+      "rsi": 40.08,
+      "atr": 822.77057,
       "signal": {
-        "direction": "BUY",
-        "rsi": 49.13,
-        "atr": 821.22061,
-        "price": 42784.85,
-        "reason": "RSI 49.13 below 50",
+        "direction": null,
+        "rsi": 40.08,
+        "atr": 822.77057,
+        "price": 42246.04,
+        "reason": "RSI 40.08 inside neutral band",
         "candle_count": 399
       },
-      "basket": {
-        "symbol": "BITCOIN",
-        "direction": "BUY",
-        "levels": 1,
-        "volume": 0.01,
-        "avg_entry": 42100.32,
-        "last_entry": 42100.32,
-        "tp": 42320.32,
-        "profit": -0.08,
-        "opened_at": 1796493552,
-        "positions": [
-          {
-            "ticket": 410342442,
-            "symbol": "BITCOIN",
-            "side": "BUY",
-            "volume": 0.01,
-            "price_open": 42100.32,
-            "price_current": 42092.59,
-            "sl": 0.0,
-            "tp": 42320.32,
-            "profit": -0.08,
-            "swap": 0.0,
-            "magic": 20261205,
-            "comment": "FLIP-L1",
-            "time": 1796493552
-          }
-        ]
-      },
+      "basket": null,
       "chart": [
-        {
-          "time": 1796385600,
-          "open": 50474.8,
-          "high": 50620.55,
-          "low": 50358.43,
-          "close": 50398.16
-        },
         {
           "time": 1796386500,
           "open": 50398.21,
@@ -939,7 +876,14 @@
           "open": 42784.73,
           "high": 42845.73,
           "low": 42002.81,
-          "close": 42092.59
+          "close": 42246.04
+        },
+        {
+          "time": 1796493600,
+          "open": 42246.01,
+          "high": 42379.8,
+          "low": 41989.55,
+          "close": 42256.66
         }
       ]
     }
@@ -1022,6 +966,13 @@
       "new_tp": 42320.32,
       "ok": true,
       "retcode": 10009
+    },
+    {
+      "time": "2026-12-05T16:14:47+00:00",
+      "action": "scan",
+      "symbol": "BITCOIN",
+      "rsi": 40.08,
+      "reason": "RSI 40.08 inside neutral band"
     }
   ],
   "history": [
@@ -1060,6 +1011,12 @@
       "equity": 773.39,
       "balance": 773.47,
       "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-05T16:14:47+00:00",
+      "equity": 775.75,
+      "balance": 775.75,
+      "drawdown_pct": 0.0
     }
   ],
   "last_run": {
@@ -1067,10 +1024,10 @@
     "kind": "trade",
     "error": null,
     "errors": [],
-    "started_at": "2026-12-05T15:59:12+00:00",
-    "finished_at": "2026-12-05T15:59:12+00:00",
-    "duration_ms": 406,
-    "actions": 2
+    "started_at": "2026-12-05T16:14:47+00:00",
+    "finished_at": "2026-12-05T16:14:47+00:00",
+    "duration_ms": 77,
+    "actions": 1
   },
   "check": {
     "status": "ok",
@@ -1144,8 +1101,8 @@
     ],
     "timeframe": "M15",
     "rsi_period": 7,
-    "rsi_oversold": 49.9,
-    "rsi_overbought": 50.1,
+    "rsi_oversold": 30.0,
+    "rsi_overbought": 70.0,
     "atr_period": 14,
     "use_closed_candles": true,
     "base_lot": 0.01,
