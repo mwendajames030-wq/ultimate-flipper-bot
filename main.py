@@ -81,12 +81,14 @@ def save_check_state(
     ok = error is None
     report = report or {}
     account = report.get("account") or {}
+    symbol_errors = report.get("errors") or []
     if account:
         state["account"] = account
 
     state["check"] = {
-        "status": "ok" if ok else "error",
+        "status": "ok" if ok and not symbol_errors else ("warning" if ok else "error"),
         "error": error,
+        "errors": symbol_errors,
         "checked_at": finished_at,
         "account": account,
         "terminal": report.get("terminal") or {},
@@ -94,10 +96,10 @@ def save_check_state(
         "dry_run": settings.dry_run,
     }
     state["last_run"] = {
-        "status": "ok" if ok else "error",
+        "status": "ok" if ok and not symbol_errors else ("warning" if ok else "error"),
         "kind": "check",
         "error": error,
-        "errors": [],
+        "errors": symbol_errors,
         "started_at": started_at,
         "finished_at": finished_at,
         "duration_ms": int((time.monotonic() - started) * 1000),
@@ -285,41 +287,49 @@ class FlipperBot:
             account = self.client.get_account()
             terminal = self.client.check_trading_ready()
             symbols: dict[str, dict] = {}
+            errors: list[dict] = []
             for symbol in self.settings.symbols:
-                self.client.ensure_symbol(symbol)
-                candles = self.client.get_rates(
-                    symbol, self.settings.history_candles
-                )
-                signal = self.strategy.evaluate(candles)
-                tick = self.client.get_tick(symbol)
-                info = self.client.get_symbol_info(symbol)
-                positions = self.client.get_positions(
-                    symbol=symbol, magic=self.settings.magic
-                )
-                baskets = self.baskets.build_baskets(positions)
-                basket = self.baskets.basket_for(baskets, symbol)
-                target_tp = None
-                if basket:
-                    target_tp = self.baskets.basket_tp(
-                        basket, signal.atr, info, tick
+                try:
+                    self.client.ensure_symbol(symbol)
+                    candles = self.client.get_rates(
+                        symbol, self.settings.history_candles
                     )
-                symbols[symbol] = {
-                    "signal": signal.to_dict(),
-                    "tick": {
-                        "bid": tick.bid,
-                        "ask": tick.ask,
-                        "spread": round(tick.spread, info.digits),
-                        "spread_points": round(tick.spread / info.point, 1),
-                    },
-                    "symbol": info.to_dict(),
-                    "candles": len(candles),
-                    "basket": basket.to_dict() if basket else None,
-                    "basket_tp": target_tp,
-                }
+                    signal = self.strategy.evaluate(candles)
+                    tick = self.client.get_tick(symbol)
+                    info = self.client.get_symbol_info(symbol)
+                    positions = self.client.get_positions(
+                        symbol=symbol, magic=self.settings.magic
+                    )
+                    baskets = self.baskets.build_baskets(positions)
+                    basket = self.baskets.basket_for(baskets, symbol)
+                    target_tp = None
+                    if basket:
+                        target_tp = self.baskets.basket_tp(
+                            basket, signal.atr, info, tick
+                        )
+                    symbols[symbol] = {
+                        "signal": signal.to_dict(),
+                        "tick": {
+                            "bid": tick.bid,
+                            "ask": tick.ask,
+                            "spread": round(tick.spread, info.digits),
+                            "spread_points": round(tick.spread / info.point, 1),
+                        },
+                        "symbol": info.to_dict(),
+                        "candles": len(candles),
+                        "basket": basket.to_dict() if basket else None,
+                        "basket_tp": target_tp,
+                    }
+                except Exception as exc:
+                    # A missing or not-yet-synchronised symbol must not hide
+                    # a successful login and account read.
+                    errors.append({"symbol": symbol, "error": str(exc)})
+                    symbols[symbol] = {"error": str(exc)}
             return {
                 "account": account.to_dict(),
                 "terminal": terminal,
                 "symbols": symbols,
+                "errors": errors,
                 "dry_run": self.settings.dry_run,
                 "mode": self.mode,
             }

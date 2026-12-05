@@ -236,6 +236,49 @@ jobs:
           }
           Write-Host "MetaTrader started. The bot will verify trade_allowed and only toggle Ctrl+E if needed."
 
+      - name: Inspect MT5 symbols
+        if: env.ACTION == 'check'
+        shell: pwsh
+        run: |
+          @'
+          import os
+          import MetaTrader5 as mt5
+
+          ok = mt5.initialize(
+              path=os.environ.get("MT5_PATH"),
+              login=int(os.environ["MT5_LOGIN"]),
+              password=os.environ["MT5_PASSWORD"],
+              server=os.environ["MT5_SERVER"],
+              timeout=int(os.environ.get("MT5_TIMEOUT_MS", "60000")),
+          )
+          print("initialize", ok, mt5.last_error(), flush=True)
+          if ok:
+              print("symbols_total", mt5.symbols_total(), flush=True)
+              wanted = ("BTC", "XBT", "ETH", "CRYPTO")
+              for info in mt5.symbols_get() or []:
+                  if any(token in info.name.upper() for token in wanted):
+                      print(
+                          "CANDIDATE",
+                          info.name,
+                          "|",
+                          getattr(info, "description", ""),
+                          "|",
+                          getattr(info, "path", ""),
+                          flush=True,
+                      )
+              for name in ("BTCUSD", "ETHUSD", "EURUSD", "XAUUSD"):
+                  info = mt5.symbol_info(name)
+                  print(
+                      "LOOKUP",
+                      name,
+                      "found=" + str(bool(info)),
+                      "visible=" + str(getattr(info, "visible", None) if info else None),
+                      flush=True,
+                  )
+              mt5.shutdown()
+          '@ | Out-File -Encoding utf8 inspect_symbols.py
+          python inspect_symbols.py
+
       - name: Run flipper
         shell: pwsh
         run: |

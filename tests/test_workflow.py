@@ -50,7 +50,8 @@ class WorkflowTests(unittest.TestCase):
     def test_installs_mt5_silently(self):
         step = self._step("Install MetaTrader 5")
         script = step["run"]
-        self.assertIn("mt5setup.exe", script)
+        self.assertIn("fxpro5setup.exe", script)
+        self.assertIn("progroup-cdn.com", script)
         self.assertIn("/auto", script)
         self.assertIn("terminal64.exe", script)
 

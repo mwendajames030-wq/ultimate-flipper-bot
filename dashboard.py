@@ -1049,6 +1049,9 @@ if not isinstance(check_terminal, dict):
 if not isinstance(check_symbols, dict):
     check_symbols = {}
 check_error = str(check.get("error") or "").strip()
+check_errors = check.get("errors") or []
+if not isinstance(check_errors, list):
+    check_errors = []
 checked_at = check.get("checked_at")
 checked_age = age_minutes(checked_at)
 checked_age_text = (
@@ -1056,11 +1059,18 @@ checked_age_text = (
 )
 check_currency = check_account.get("currency") or currency
 
-if check_status == "ok":
+if check_status in ("ok", "warning"):
     trade_allowed = bool(check_terminal.get("trade_allowed"))
     tradeapi_disabled = bool(check_terminal.get("tradeapi_disabled"))
     connected = bool(check_terminal.get("connected"))
     warnings: list[str] = []
+    for item in check_errors:
+        if isinstance(item, dict):
+            warnings.append(
+                f"{item.get('symbol') or 'symbol'}: {item.get('error') or 'failed'}"
+            )
+        else:
+            warnings.append(str(item))
     if not connected:
         warnings.append(
             "The terminal reported a disconnected session. Re-run the check and "
@@ -1079,6 +1089,11 @@ if check_status == "ok":
     symbol_chips = []
     for symbol_name, payload in check_symbols.items():
         if not isinstance(payload, dict):
+            continue
+        if payload.get("error"):
+            symbol_chips.append(
+                f'<span class="pill">{esc(symbol_name)} · unavailable</span>'
+            )
             continue
         signal_payload = payload.get("signal") or {}
         tick = payload.get("tick") or {}
@@ -1106,12 +1121,13 @@ if check_status == "ok":
         f'<div class="verify-warning">{esc(warning)}</div>'
         for warning in warnings
     )
+    verify_title = "Login verified" if not warnings else "Login verified · review warnings"
     st.markdown(
         dedent(
             f"""
         <div class="verify-card ok">
           <div class="verify-head">
-            <div class="verify-title"><span class="verify-dot"></span>Login verified</div>
+            <div class="verify-title"><span class="verify-dot"></span>{esc(verify_title)}</div>
             <div class="small-mono">checked {esc(checked_age_text)}</div>
           </div>
           <div class="verify-grid">
