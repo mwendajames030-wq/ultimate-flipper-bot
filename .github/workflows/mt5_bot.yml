@@ -254,7 +254,7 @@ jobs:
           print("initialize", ok, mt5.last_error(), flush=True)
           if ok:
               print("symbols_total", mt5.symbols_total(), flush=True)
-              wanted = ("BTC", "XBT", "ETH", "CRYPTO")
+              wanted = ("BTC", "XBT", "ETH", "CRYPTO", "BITCOIN")
               for info in mt5.symbols_get() or []:
                   if any(token in info.name.upper() for token in wanted):
                       print(
@@ -266,7 +266,7 @@ jobs:
                           getattr(info, "path", ""),
                           flush=True,
                       )
-              for name in ("BTCUSD", "ETHUSD", "EURUSD", "XAUUSD"):
+              for name in ("BITCOIN", "BTCUSD", "BTC", "XBTUSD", "ETHUSD", "EURUSD", "XAUUSD"):
                   info = mt5.symbol_info(name)
                   print(
                       "LOOKUP",
