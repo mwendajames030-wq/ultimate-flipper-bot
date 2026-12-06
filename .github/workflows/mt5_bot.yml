@@ -38,13 +38,14 @@ on:
           - "true"
           - "false"
       action:
-        description: "Trade or verify MT5 login only"
+        description: "Trade, verify MT5 login, or flatten the account"
         required: true
         default: "trade"
         type: choice
         options:
           - trade
           - check
+          - flatten
       rsi_oversold:
         description: "Optional RSI oversold override (blank = 30)"
         required: false
@@ -338,6 +339,8 @@ jobs:
         run: |
           if ($env:ACTION -eq "check") {
             python main.py --check
+          } elseif ($env:ACTION -eq "flatten") {
+            python main.py --flatten --live
           } else {
             $sync = Start-Process -FilePath "python" `
               -ArgumentList "scripts/state_sync.py" `

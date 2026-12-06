@@ -40,7 +40,7 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn(key, inputs)
         self.assertEqual(
             triggers["workflow_dispatch"]["inputs"]["action"]["options"],
-            ["trade", "check"],
+            ["trade", "check", "flatten"],
         )
         self.assertIn("0 */5 * * *", triggers["schedule"][0]["cron"])
 

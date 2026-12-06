@@ -1049,6 +1049,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="connect and print account, signal and basket diagnostics",
     )
     mode.add_argument(
+        "--flatten",
+        action="store_true",
+        help="close every position, reset the daily breaker and exit",
+    )
+    mode.add_argument(
         "--simulate",
         action="store_true",
         help="run the deterministic local simulator",
@@ -1145,6 +1150,56 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     logger = build_logger(settings)
     store = StateStore(settings.state_file)
+
+    if args.flatten:
+        client = MT5Client(settings, logger)
+        try:
+            client.connect(require_trading=True)
+            account = client.get_account()
+            results = client.close_all(scope="all")
+            closed = [
+                {
+                    "ticket": position.ticket,
+                    "symbol": position.symbol,
+                    "volume": round(position.volume, 4),
+                    "ok": result.ok,
+                    "retcode": result.retcode,
+                }
+                for position, result in results
+            ]
+            account = client.get_account()
+            state = store.load()
+            equity = float(account.equity)
+            state["daily"] = {
+                "date": datetime.now(timezone.utc).date().isoformat(),
+                "start_equity": equity,
+                "peak_equity": equity,
+                "drawdown_pct": 0.0,
+                "halted": False,
+                "halt_reason": "",
+                "halt_time": None,
+                "bursts": 0,
+            }
+            state["baskets"] = []
+            state["actions"] = [
+                {
+                    "time": utc_now_iso(),
+                    "action": "manual_flatten",
+                    "count": len(closed),
+                    "equity": round(equity, 2),
+                }
+            ]
+            state["updated_at"] = utc_now_iso()
+            store.save(state)
+            print(json.dumps({"closed": closed, "equity": equity}, indent=2))
+            return 0
+        except Exception as exc:
+            message = redact(str(exc), [settings.mt5_password])
+            logger.error("flatten failed: %s", message)
+            print(f"flatten failed: {message}", file=sys.stderr)
+            return 1
+        finally:
+            client.shutdown()
 
     if args.check:
         client = MT5Client(settings, logger)

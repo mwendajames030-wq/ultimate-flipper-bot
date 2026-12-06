@@ -294,6 +294,9 @@ run for tiny ATR drift.
 magic numbers, so manual trades are never flattened. Set it to `all` if you
 want the breaker to flatten the entire account.
 
+To clear the account and reset the daily breaker in one shot, dispatch the
+workflow with `action=flatten`, or run `python main.py --flatten --live`.
+
 ---
 
 ## Quick start
