@@ -9,7 +9,7 @@ SSH.
 
 ```
 Termux ──ssh──> Linux VPS
-                  ├─ mt5   gmag11/metatrader5_vnc (Wine + MT5, VNC on 127.0.0.1:3000)
+                  ├─ mt5   patched gmag11 image (Wine + MT5, VNC on 127.0.0.1:3000)
                   ├─ bot   this repo, mt5linux RPC to mt5:8001, continuous loop
                   └─ sync  pushes state/state.json to GitHub every 5 minutes
 ```
@@ -116,6 +116,25 @@ MT5 is not logged in automatically. Do this once:
 
 The VNC password and MT5 session live in the `mt5_config` Docker volume, so
 they survive container restarts.
+
+### Stop the GitHub-hosted bot first
+
+Before the VPS bot trades, disable the **MT5 Flipper Bot** workflow in GitHub
+Actions (Actions → MT5 Flipper Bot → “…” → Disable workflow), or cancel its
+current run and leave it disabled. Two bots connected to the same demo account
+with the same magic number will fight over the same baskets.
+
+The VPS sync container keeps publishing `state.json`, so the dashboard still
+works with Actions disabled.
+
+The MT5 image in `deploy/vps/linux/Dockerfile.mt5` is the upstream image with
+one fix: `mt5linux` pinned to `0.2.3`. Upstream installs `mt5linux>=0.1.9`,
+which now resolves to 1.x; 1.x dropped the `-w wine python.exe` bridge option,
+so the RPyC server never starts. Do not “upgrade” the pin. The patched
+`mt5-start.sh` and the upstream MIT license are in `deploy/vps/linux/`.
+RPyC is pinned to `5.3.1` on both sides: it still supports the numpy arrays
+that mt5linux 0.2.3 uses, and it is new enough for Python 3.11. NumPy is
+pinned to `1.26.4` on both sides for identical array serialization.
 
 ---
 

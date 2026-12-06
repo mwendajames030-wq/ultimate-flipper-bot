@@ -66,8 +66,10 @@ ultimate-flipper-bot/
 │   └── state_store.py       # atomic JSON state
 ├── deploy/vps/
 │   ├── linux/               # Android-friendly Docker VPS path
+│   │   ├── Dockerfile.mt5   # upstream MT5 image + pinned bridge
 │   │   ├── bootstrap.sh
 │   │   ├── manage.sh
+│   │   ├── mt5-start.sh
 │   │   └── README.md
 │   └── windows/             # optional Windows VPS scripts
 ├── scripts/generate_auth.py # bcrypt master password + cookie key

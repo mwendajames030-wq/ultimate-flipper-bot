@@ -1,14 +1,17 @@
 name: ultimate-flipper
 
-# MT5 runs inside the gmag11 VNC container under Wine. The bot talks to it
-# through mt5linux/RPyC on port 8001 over the private compose network. Port
+# MT5 runs inside a patched gmag11 VNC image under Wine. The bot talks to it
+# through mt5linux 0.2.3 / RPyC on port 8001 over the private compose network. Port
 # 8001 is deliberately never published to the host, because the RPyC bridge
 # has no authentication. Only the VNC UI is published, and only on loopback so
 # it can be reached through an SSH tunnel from Termux.
 
 services:
   mt5:
-    image: gmag11/metatrader5_vnc:latest
+    build:
+      context: ./deploy/vps/linux
+      dockerfile: Dockerfile.mt5
+    image: ultimate-flipper-mt5:local
     container_name: flipper-mt5
     restart: unless-stopped
     shm_size: "1gb"

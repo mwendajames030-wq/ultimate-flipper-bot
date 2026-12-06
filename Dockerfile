@@ -9,7 +9,9 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 COPY requirements-bot-linux.txt .
-RUN pip install --no-cache-dir -r requirements-bot-linux.txt
+RUN pip install --no-cache-dir --no-deps -r requirements-bot-linux.txt \
+    && pip install --no-cache-dir "rpyc==5.3.1" "plumbum==1.7.0" "numpy==1.26.4" "pyparsing>=3.1,<4" \
+    && pip install --no-cache-dir "requests>=2.31" "python-dotenv>=1.0"
 
 COPY config.py main.py ./
 COPY core ./core

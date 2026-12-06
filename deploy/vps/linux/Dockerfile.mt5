@@ -1,0 +1,10 @@
+# Patched MT5 image: gmag11/metatrader5_vnc with a pinned mt5linux server.
+#
+# The upstream image installs `mt5linux>=0.1.9` at first boot. mt5linux 1.x
+# removed the `-w wine python.exe` option, so the RPyC server never starts and
+# the bot cannot connect. This image keeps the upstream Wine/MT5 setup but
+# pins the bridge to 0.2.3, which still supports the Wine bridge.
+FROM gmag11/metatrader5_vnc:latest
+
+COPY mt5-start.sh /Metatrader/start.sh
+RUN chmod +x /Metatrader/start.sh

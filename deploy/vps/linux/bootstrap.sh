@@ -97,6 +97,9 @@ chmod 700 state logs
 
 if [ -f .env ]; then
   log ".env already exists; keeping it"
+  for key in MT5_LOGIN MT5_PASSWORD MT5_SERVER MT5_VNC_PASSWORD; do
+    grep -q "^${key}=" .env || die ".env exists but is missing ${key}"
+  done
 else
   log "collecting MT5 and VNC settings"
   read -r -p "MT5 login (demo account number): " MT5_LOGIN
@@ -117,6 +120,9 @@ else
   [ -n "$MT5_VNC_PASSWORD" ] || die "VNC password is required"
   if [ "${#MT5_VNC_PASSWORD}" -lt 6 ]; then
     die "VNC password must be at least 6 characters"
+  fi
+  if ! [[ "$MT5_VNC_USER" =~ ^[a-z][a-z0-9_-]*$ ]]; then
+    die "VNC username must be lowercase letters, digits, dash or underscore"
   fi
 
   umask 077
@@ -203,6 +209,8 @@ EOF
   log "wrote $APP_DIR/.env"
 fi
 
+VNC_USER_HINT="${MT5_VNC_USER:-the VNC user in .env}"
+
 log "building and starting containers"
 docker compose up -d --build
 
@@ -222,7 +230,7 @@ First-run MT5 login (required):
   1. From Termux, open an SSH tunnel:
        ssh -L 3000:127.0.0.1:3000 root@${VPS_IP}
   2. Open http://127.0.0.1:3000 in the phone browser.
-  3. Log in with VNC user '${MT5_VNC_USER:-kanha}' and the password you set.
+  3. Log in with VNC user '${VNC_USER_HINT}' and the password you set.
   4. Inside MetaTrader, log into the demo account, enable AlgoTrading
      (Ctrl+E / the AlgoTrading toolbar button), and show the traded
      symbol in Market Watch.
