@@ -655,6 +655,42 @@ and must never be used on a deployed instance.
 
 ---
 
+## Android app and control agent
+
+The phone client is a signed, sideloadable APK that talks to a small control
+agent running beside the bot. The agent owns `main.py`, so **START**, **STOP**
+and **FLATTEN** act on the real process; the app itself never holds MT5
+credentials beyond the one-time setup POST.
+
+- APK source: `android/` (Java + WebView, no Gradle required).
+- Agent source: `agent/` (Python standard library, no pip installs).
+- Mobile panel: served by the agent at `http://<host>:8080/m`.
+- Pairing: the agent prints a token at boot; paste it with the host URL.
+
+Build on Termux:
+
+```bash
+cd android
+./make-keystore.sh                 # once, keep ~/.flipper-android safe
+ANDROID_JAR=$HOME/android-sdk/android.jar ./build.sh
+adb install -r UltimateFlipper.apk # or tap the file in Downloads
+```
+
+Run the agent on the trading host:
+
+```bash
+cd /root/flipper
+AGENT_PORT=8080 python3 -m agent.agent
+```
+
+On the Altare Wine layout, `deploy/vps/linux-native/start-all.sh` starts Xvfb,
+MT5, the state publisher and the agent with the correct `WINEPREFIX`,
+`DISPLAY`, `WINEDLLPATH`, `BOT_WINE` and `BOT_PYTHON`. See
+[`agent/README.md`](agent/README.md) for the API, security notes and an HTTPS
+tunnel recipe.
+
+---
+
 ## State file
 
 `state.json` is written atomically after every run and committed by the

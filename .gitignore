@@ -21,6 +21,20 @@ state/
 backups/
 state.sim.json
 
+# Control agent runtime
+agent/runtime.json
+agent/pairing.txt
+agent/bot.pid
+agent/bot.out
+agent/agent.log
+
+# Android build output
+android/.build/
+android/.gradle/
+
 # OS
 .DS_Store
 Thumbs.db
+
+# apksigner v4 sidecar
+android/*.idsig
