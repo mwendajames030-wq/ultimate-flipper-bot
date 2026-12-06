@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-06T04:47:07+00:00",
+  "updated_at": "2026-12-06T04:50:05+00:00",
   "mode": "live",
   "account": {
     "login": "****1373",
@@ -20,8 +20,8 @@
   },
   "daily": {
     "date": "2026-12-06",
-    "start_equity": 1056.12,
-    "peak_equity": 1056.12,
+    "start_equity": 710.14,
+    "peak_equity": 710.14,
     "drawdown_pct": 0.0,
     "halted": false,
     "halt_reason": "",
@@ -963,6 +963,11 @@
       "action": "manual_flatten",
       "count": 3,
       "equity": 1056.12
+    },
+    {
+      "time": "2026-12-06T04:50:05+00:00",
+      "action": "reset_daily",
+      "equity": 710.14
     }
   ],
   "history": [
