@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-06T06:57:21+00:00",
+  "updated_at": "2026-12-06T07:02:22+00:00",
   "mode": "live",
   "account": {
     "login": "****1373",
     "server": "FxPro-MT5 Demo",
-    "balance": -16.39,
-    "equity": -16.39,
+    "balance": 983.61,
+    "equity": 983.61,
     "margin": 0.0,
-    "margin_free": -16.39,
+    "margin_free": 983.61,
     "margin_level": 0.0,
     "profit": 0.0,
     "currency": "USD",
@@ -22,7 +22,7 @@
     "date": "2026-12-06",
     "start_equity": 710.14,
     "peak_equity": 1460.05,
-    "drawdown_pct": 102.31,
+    "drawdown_pct": 0.0,
     "halted": true,
     "halt_reason": "Daily drawdown 28.63% reached 15.00%",
     "halt_time": "2026-12-06T06:52:21+00:00",
@@ -1022,166 +1022,6 @@
     }
   },
   "actions": [
-    {
-      "time": "2026-12-06T06:09:45+00:00",
-      "action": "scan",
-      "symbol": "BITCOIN",
-      "timeframe": "M15",
-      "rsi": 51.93,
-      "reason": "RSI 51.93 inside neutral band",
-      "timeframes": {
-        "M1": null,
-        "M5": null,
-        "M15": null,
-        "M30": null,
-        "H1": null,
-        "H4": null
-      }
-    },
-    {
-      "time": "2026-12-06T06:10:15+00:00",
-      "action": "scan",
-      "symbol": "BITCOIN",
-      "timeframe": "M15",
-      "rsi": 51.93,
-      "reason": "RSI 51.93 inside neutral band",
-      "timeframes": {
-        "M1": null,
-        "M5": null,
-        "M15": null,
-        "M30": null,
-        "H1": null,
-        "H4": null
-      }
-    },
-    {
-      "time": "2026-12-06T06:10:46+00:00",
-      "action": "scan",
-      "symbol": "BITCOIN",
-      "timeframe": "M15",
-      "rsi": 51.93,
-      "reason": "RSI 51.93 inside neutral band",
-      "timeframes": {
-        "M1": null,
-        "M5": null,
-        "M15": null,
-        "M30": null,
-        "H1": null,
-        "H4": null
-      }
-    },
-    {
-      "time": "2026-12-06T06:11:16+00:00",
-      "action": "scan",
-      "symbol": "BITCOIN",
-      "timeframe": "M15",
-      "rsi": 51.93,
-      "reason": "RSI 51.93 inside neutral band",
-      "timeframes": {
-        "M1": null,
-        "M5": null,
-        "M15": null,
-        "M30": null,
-        "H1": null,
-        "H4": null
-      }
-    },
-    {
-      "time": "2026-12-06T06:11:46+00:00",
-      "action": "scan",
-      "symbol": "BITCOIN",
-      "timeframe": "M15",
-      "rsi": 51.93,
-      "reason": "RSI 51.93 inside neutral band",
-      "timeframes": {
-        "M1": null,
-        "M5": null,
-        "M15": null,
-        "M30": null,
-        "H1": null,
-        "H4": null
-      }
-    },
-    {
-      "time": "2026-12-06T06:12:16+00:00",
-      "action": "scan",
-      "symbol": "BITCOIN",
-      "timeframe": "M15",
-      "rsi": 51.93,
-      "reason": "RSI 51.93 inside neutral band",
-      "timeframes": {
-        "M1": null,
-        "M5": null,
-        "M15": null,
-        "M30": null,
-        "H1": null,
-        "H4": null
-      }
-    },
-    {
-      "time": "2026-12-06T06:12:46+00:00",
-      "action": "scan",
-      "symbol": "BITCOIN",
-      "timeframe": "M15",
-      "rsi": 51.93,
-      "reason": "RSI 51.93 inside neutral band",
-      "timeframes": {
-        "M1": null,
-        "M5": null,
-        "M15": null,
-        "M30": null,
-        "H1": null,
-        "H4": null
-      }
-    },
-    {
-      "time": "2026-12-06T06:13:16+00:00",
-      "action": "scan",
-      "symbol": "BITCOIN",
-      "timeframe": "M15",
-      "rsi": 51.93,
-      "reason": "RSI 51.93 inside neutral band",
-      "timeframes": {
-        "M1": null,
-        "M5": null,
-        "M15": null,
-        "M30": null,
-        "H1": null,
-        "H4": null
-      }
-    },
-    {
-      "time": "2026-12-06T06:13:46+00:00",
-      "action": "scan",
-      "symbol": "BITCOIN",
-      "timeframe": "M15",
-      "rsi": 51.93,
-      "reason": "RSI 51.93 inside neutral band",
-      "timeframes": {
-        "M1": null,
-        "M5": null,
-        "M15": null,
-        "M30": null,
-        "H1": null,
-        "H4": null
-      }
-    },
-    {
-      "time": "2026-12-06T06:14:16+00:00",
-      "action": "scan",
-      "symbol": "BITCOIN",
-      "timeframe": "M15",
-      "rsi": 51.93,
-      "reason": "RSI 51.93 inside neutral band",
-      "timeframes": {
-        "M1": null,
-        "M5": null,
-        "M15": null,
-        "M30": null,
-        "H1": null,
-        "H4": null
-      }
-    },
     {
       "time": "2026-12-06T06:14:46+00:00",
       "action": "scan",
@@ -2412,69 +2252,69 @@
       "action": "halted",
       "reason": "Daily drawdown 28.63% reached 15.00%",
       "date": "2026-12-06"
+    },
+    {
+      "time": "2026-12-06T06:57:51+00:00",
+      "action": "halted",
+      "reason": "Daily drawdown 28.63% reached 15.00%",
+      "date": "2026-12-06"
+    },
+    {
+      "time": "2026-12-06T06:58:21+00:00",
+      "action": "halted",
+      "reason": "Daily drawdown 28.63% reached 15.00%",
+      "date": "2026-12-06"
+    },
+    {
+      "time": "2026-12-06T06:58:52+00:00",
+      "action": "halted",
+      "reason": "Daily drawdown 28.63% reached 15.00%",
+      "date": "2026-12-06"
+    },
+    {
+      "time": "2026-12-06T06:59:22+00:00",
+      "action": "halted",
+      "reason": "Daily drawdown 28.63% reached 15.00%",
+      "date": "2026-12-06"
+    },
+    {
+      "time": "2026-12-06T06:59:52+00:00",
+      "action": "halted",
+      "reason": "Daily drawdown 28.63% reached 15.00%",
+      "date": "2026-12-06"
+    },
+    {
+      "time": "2026-12-06T07:00:22+00:00",
+      "action": "halted",
+      "reason": "Daily drawdown 28.63% reached 15.00%",
+      "date": "2026-12-06"
+    },
+    {
+      "time": "2026-12-06T07:00:52+00:00",
+      "action": "halted",
+      "reason": "Daily drawdown 28.63% reached 15.00%",
+      "date": "2026-12-06"
+    },
+    {
+      "time": "2026-12-06T07:01:22+00:00",
+      "action": "halted",
+      "reason": "Daily drawdown 28.63% reached 15.00%",
+      "date": "2026-12-06"
+    },
+    {
+      "time": "2026-12-06T07:01:52+00:00",
+      "action": "halted",
+      "reason": "Daily drawdown 28.63% reached 15.00%",
+      "date": "2026-12-06"
+    },
+    {
+      "time": "2026-12-06T07:02:22+00:00",
+      "action": "halted",
+      "reason": "Daily drawdown 28.63% reached 15.00%",
+      "date": "2026-12-06"
     }
   ],
   "history": [
-    {
-      "time": "2026-12-06T01:49:40+00:00",
-      "equity": 1896.82,
-      "balance": 1896.82,
-      "drawdown_pct": 0.0
-    },
-    {
-      "time": "2026-12-06T01:50:10+00:00",
-      "equity": 1896.82,
-      "balance": 1896.82,
-      "drawdown_pct": 0.0
-    },
-    {
-      "time": "2026-12-06T01:50:40+00:00",
-      "equity": 1896.82,
-      "balance": 1896.82,
-      "drawdown_pct": 0.0
-    },
-    {
-      "time": "2026-12-06T01:51:10+00:00",
-      "equity": 1896.82,
-      "balance": 1896.82,
-      "drawdown_pct": 0.0
-    },
-    {
-      "time": "2026-12-06T01:51:40+00:00",
-      "equity": 1896.82,
-      "balance": 1896.82,
-      "drawdown_pct": 0.0
-    },
-    {
-      "time": "2026-12-06T01:52:10+00:00",
-      "equity": 1896.82,
-      "balance": 1896.82,
-      "drawdown_pct": 0.0
-    },
-    {
-      "time": "2026-12-06T01:52:40+00:00",
-      "equity": 1896.82,
-      "balance": 1896.82,
-      "drawdown_pct": 0.0
-    },
-    {
-      "time": "2026-12-06T01:53:10+00:00",
-      "equity": 1896.82,
-      "balance": 1896.82,
-      "drawdown_pct": 0.0
-    },
-    {
-      "time": "2026-12-06T01:53:40+00:00",
-      "equity": 1896.82,
-      "balance": 1896.82,
-      "drawdown_pct": 0.0
-    },
-    {
-      "time": "2026-12-06T01:54:10+00:00",
-      "equity": 1896.82,
-      "balance": 1896.82,
-      "drawdown_pct": 0.0
-    },
     {
       "time": "2026-12-06T01:54:40+00:00",
       "equity": 1896.82,
@@ -5414,6 +5254,66 @@
       "equity": -16.39,
       "balance": -16.39,
       "drawdown_pct": 102.31
+    },
+    {
+      "time": "2026-12-06T06:57:51+00:00",
+      "equity": 983.61,
+      "balance": 983.61,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-06T06:58:21+00:00",
+      "equity": 983.61,
+      "balance": 983.61,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-06T06:58:52+00:00",
+      "equity": 983.61,
+      "balance": 983.61,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-06T06:59:22+00:00",
+      "equity": 983.61,
+      "balance": 983.61,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-06T06:59:52+00:00",
+      "equity": 983.61,
+      "balance": 983.61,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-06T07:00:22+00:00",
+      "equity": 983.61,
+      "balance": 983.61,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-06T07:00:52+00:00",
+      "equity": 983.61,
+      "balance": 983.61,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-06T07:01:22+00:00",
+      "equity": 983.61,
+      "balance": 983.61,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-06T07:01:52+00:00",
+      "equity": 983.61,
+      "balance": 983.61,
+      "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-06T07:02:22+00:00",
+      "equity": 983.61,
+      "balance": 983.61,
+      "drawdown_pct": 0.0
     }
   ],
   "last_run": {
@@ -5421,9 +5321,9 @@
     "kind": "trade",
     "error": null,
     "errors": [],
-    "started_at": "2026-12-06T06:57:21+00:00",
-    "finished_at": "2026-12-06T06:57:21+00:00",
-    "duration_ms": 0,
+    "started_at": "2026-12-06T07:02:22+00:00",
+    "finished_at": "2026-12-06T07:02:22+00:00",
+    "duration_ms": 15,
     "actions": 1
   },
   "check": {
