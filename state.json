@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-06T05:44:43+00:00",
+  "updated_at": "2026-12-06T05:45:13+00:00",
   "mode": "live",
   "account": {
     "login": "****1373",
@@ -31,19 +31,19 @@
   "baskets": [],
   "symbols": {
     "BITCOIN": {
-      "price": 44011.5,
-      "bid": 44011.5,
-      "ask": 44011.5,
+      "price": 44003.15,
+      "bid": 44003.15,
+      "ask": 44003.15,
       "spread": 0.0,
       "spread_points": 0.0,
-      "rsi": 54.85,
-      "atr": 377.41133,
+      "rsi": 53.39,
+      "atr": 364.04338,
       "signal": {
         "direction": null,
-        "rsi": 54.85,
-        "atr": 377.41133,
-        "price": 44021.45,
-        "reason": "RSI 54.85 inside neutral band",
+        "rsi": 53.39,
+        "atr": 364.04338,
+        "price": 43988.61,
+        "reason": "RSI 53.39 inside neutral band",
         "candle_count": 399,
         "timeframe": "M15",
         "trend_timeframe": "H1"
@@ -51,30 +51,30 @@
       "timeframes": {
         "M1": {
           "direction": null,
-          "rsi": 65.52,
-          "atr": 58.76342,
-          "price": 44051.36,
-          "reason": "RSI 65.52 inside neutral band",
+          "rsi": 53.32,
+          "atr": 59.85746,
+          "price": 43988.61,
+          "reason": "RSI 53.32 inside neutral band",
           "candle_count": 399,
           "timeframe": "M1",
           "trend_timeframe": "M15"
         },
         "M5": {
           "direction": null,
-          "rsi": 37.76,
-          "atr": 169.62806,
-          "price": 43894.56,
-          "reason": "RSI 37.76 inside neutral band",
+          "rsi": 46.58,
+          "atr": 171.10177,
+          "price": 43988.61,
+          "reason": "RSI 46.58 inside neutral band",
           "candle_count": 399,
           "timeframe": "M5",
           "trend_timeframe": "M30"
         },
         "M15": {
           "direction": null,
-          "rsi": 54.85,
-          "atr": 377.41133,
-          "price": 44021.45,
-          "reason": "RSI 54.85 inside neutral band",
+          "rsi": 53.39,
+          "atr": 364.04338,
+          "price": 43988.61,
+          "reason": "RSI 53.39 inside neutral band",
           "candle_count": 399,
           "timeframe": "M15",
           "trend_timeframe": "H1"
@@ -114,13 +114,6 @@
       "basket": null,
       "baskets": [],
       "chart": [
-        {
-          "time": 1796435100,
-          "open": 45811.28,
-          "high": 45826.04,
-          "low": 44990.28,
-          "close": 45473.24
-        },
         {
           "time": 1796436000,
           "open": 45473.62,
@@ -952,7 +945,14 @@
           "open": 44021.47,
           "high": 44057.26,
           "low": 43867.0,
-          "close": 44011.5
+          "close": 43988.61
+        },
+        {
+          "time": 1796543100,
+          "open": 43988.81,
+          "high": 44003.36,
+          "low": 43988.32,
+          "close": 44003.15
         }
       ]
     }
@@ -2280,15 +2280,25 @@
         "H1": null,
         "H4": null
       }
+    },
+    {
+      "time": "2026-12-06T05:45:13+00:00",
+      "action": "scan",
+      "symbol": "BITCOIN",
+      "timeframe": "M15",
+      "rsi": 53.39,
+      "reason": "RSI 53.39 inside neutral band",
+      "timeframes": {
+        "M1": null,
+        "M5": null,
+        "M15": null,
+        "M30": null,
+        "H1": null,
+        "H4": null
+      }
     }
   ],
   "history": [
-    {
-      "time": "2026-12-06T00:29:33+00:00",
-      "equity": 1614.45,
-      "balance": 1614.45,
-      "drawdown_pct": 0.0
-    },
     {
       "time": "2026-12-06T00:30:03+00:00",
       "equity": 1614.45,
@@ -5282,6 +5292,12 @@
       "equity": 1056.12,
       "balance": 1056.12,
       "drawdown_pct": 0.0
+    },
+    {
+      "time": "2026-12-06T05:45:13+00:00",
+      "equity": 1056.12,
+      "balance": 1056.12,
+      "drawdown_pct": 0.0
     }
   ],
   "last_run": {
@@ -5289,9 +5305,9 @@
     "kind": "trade",
     "error": null,
     "errors": [],
-    "started_at": "2026-12-06T05:44:43+00:00",
-    "finished_at": "2026-12-06T05:44:43+00:00",
-    "duration_ms": 15,
+    "started_at": "2026-12-06T05:45:13+00:00",
+    "finished_at": "2026-12-06T05:45:13+00:00",
+    "duration_ms": 16,
     "actions": 1
   },
   "check": {
