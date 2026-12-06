@@ -13,7 +13,7 @@ execution path, and a password-protected Streamlit control room.
 - **Control:** dashboard reads `state.json`, shows equity, baskets, positions,
   BITCOIN candles and RSI, and dispatches the workflow with credentials or
   repository secrets.
-- **Local proof:** deterministic simulator and 98 unit tests, no Windows needed.
+- **Local proof:** deterministic simulator and 99 unit tests, no Windows needed.
 
 ---
 
@@ -66,7 +66,7 @@ ultimate-flipper-bot/
 │   └── state_store.py       # atomic JSON state
 ├── scripts/generate_auth.py # bcrypt master password + cookie key
 ├── strategy/engine.py       # RSI signal
-├── tests/                   # 98 tests
+├── tests/                   # 99 tests
 ├── config.py                # environment settings
 ├── dashboard.py             # Streamlit control room
 ├── main.py                  # --once / --check / --simulate / loop
@@ -190,8 +190,9 @@ four filters:
 
 - **Higher-timeframe trend filter.** M1 signal, M15 EMA50 direction check. BUY
   only when M15 price is above the EMA, SELL only when it is below.
-- **Reversal confirmation.** The RSI must turn up for a BUY or down for a SELL.
-  The bot does not catch a falling knife.
+- **Reversal confirmation.** A BUY requires the RSI to cross back above the
+  oversold line; a SELL requires a cross back below the overbought line. The bot
+  does not catch a falling knife and does not enter just because RSI is extreme.
 - **Daily burst cap.** `MAX_BURSTS_PER_DAY` stops the engine after a fixed
   number of new bursts, even if the signal keeps firing.
 - **Session and spread guards.** `TRADE_HOURS_UTC` and `MAX_SPREAD_POINTS`

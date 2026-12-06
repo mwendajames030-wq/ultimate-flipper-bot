@@ -91,23 +91,42 @@ class IndicatorTests(unittest.TestCase):
 
     def test_confirmation_blocks_falling_knife(self):
         settings = Settings(
-            rsi_period=7, atr_period=14, confirm_reversal=True
+            rsi_period=14, atr_period=14, confirm_reversal=True
         )
         strategy = FlipperStrategy(settings)
         signal = strategy.evaluate(
-            candles_from_closes([200.0 - i for i in range(40)])
+            candles_from_closes([200.0 - 2.0 * i for i in range(60)])
         )
         self.assertIsNone(signal.direction)
-        self.assertIn("not turning up", signal.reason)
+        self.assertIn("waiting for a cross back above", signal.reason)
 
-    def test_confirmation_allows_rsi_turn(self):
+    def test_confirmation_allows_cross_back_above_oversold(self):
         settings = Settings(
-            rsi_period=7, atr_period=14, confirm_reversal=True
+            rsi_period=14,
+            atr_period=14,
+            rsi_oversold=20.0,
+            rsi_overbought=80.0,
+            confirm_reversal=True,
         )
         strategy = FlipperStrategy(settings)
-        closes = [200.0 - i for i in range(40)] + [161.5, 162.5]
+        closes = [200.0 - 2.0 * i for i in range(60)] + [86.0, 90.0, 90.0]
         signal = strategy.evaluate(candles_from_closes(closes))
         self.assertEqual(signal.direction, "BUY")
+        self.assertIn("crossed back above 20", signal.reason)
+
+    def test_confirmation_allows_cross_back_below_overbought(self):
+        settings = Settings(
+            rsi_period=14,
+            atr_period=14,
+            rsi_oversold=20.0,
+            rsi_overbought=80.0,
+            confirm_reversal=True,
+        )
+        strategy = FlipperStrategy(settings)
+        closes = [100.0 + 2.0 * i for i in range(60)] + [214.0, 210.0, 210.0]
+        signal = strategy.evaluate(candles_from_closes(closes))
+        self.assertEqual(signal.direction, "SELL")
+        self.assertIn("crossed back below 80", signal.reason)
 
     def test_trend_filter_blocks_counter_trend_buy(self):
         settings = Settings(

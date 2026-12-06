@@ -73,6 +73,47 @@ class FlipperStrategy:
         if self.settings.entry_mode == "always":
             direction = "BUY" if rsi <= 50.0 else "SELL"
             reason = f"always-in mode: RSI {rsi:.2f} -> {direction}"
+        elif self.settings.confirm_reversal:
+            previous = last_valid(
+                rsi_series(closes[:-1], self.settings.rsi_period)
+            )
+            if (
+                previous is not None
+                and previous <= self.settings.rsi_oversold
+                and rsi > self.settings.rsi_oversold
+            ):
+                direction = "BUY"
+                reason = (
+                    f"RSI {rsi:.2f} crossed back above "
+                    f"{self.settings.rsi_oversold:.0f}"
+                )
+            elif (
+                previous is not None
+                and previous >= self.settings.rsi_overbought
+                and rsi < self.settings.rsi_overbought
+            ):
+                direction = "SELL"
+                reason = (
+                    f"RSI {rsi:.2f} crossed back below "
+                    f"{self.settings.rsi_overbought:.0f}"
+                )
+            elif rsi < self.settings.rsi_oversold:
+                direction = None
+                reason = (
+                    f"RSI {rsi:.2f} below "
+                    f"{self.settings.rsi_oversold:.0f}; waiting for a "
+                    "cross back above"
+                )
+            elif rsi > self.settings.rsi_overbought:
+                direction = None
+                reason = (
+                    f"RSI {rsi:.2f} above "
+                    f"{self.settings.rsi_overbought:.0f}; waiting for a "
+                    "cross back below"
+                )
+            else:
+                direction = None
+                reason = f"RSI {rsi:.2f} inside neutral band"
         elif rsi < self.settings.rsi_oversold:
             direction = "BUY"
             reason = f"RSI {rsi:.2f} below {self.settings.rsi_oversold:.0f}"
@@ -82,21 +123,6 @@ class FlipperStrategy:
         else:
             direction = None
             reason = f"RSI {rsi:.2f} inside neutral band"
-
-        if direction and self.settings.confirm_reversal:
-            previous = last_valid(
-                rsi_series(closes[:-1], self.settings.rsi_period)
-            )
-            turning = previous is not None and (
-                (direction == "BUY" and rsi > previous)
-                or (direction == "SELL" and rsi < previous)
-            )
-            if not turning:
-                reason = (
-                    f"RSI {rsi:.2f} extreme but not turning "
-                    f"{'up' if direction == 'BUY' else 'down'}"
-                )
-                direction = None
 
         if direction and self.settings.trend_timeframe:
             trend_series = list(trend_candles or [])
