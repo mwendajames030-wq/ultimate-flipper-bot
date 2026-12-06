@@ -964,8 +964,11 @@ st.sidebar.caption(
     f"Base lot: {config.get('base_lot', '-')}  \n"
     f"Max levels: {config.get('max_levels', '-')}  \n"
     f"Max baskets: {config.get('max_baskets_per_symbol', '-')}  \n"
+    f"Max bursts/day: {config.get('max_bursts_per_day', 0) or 'off'}  \n"
     f"Signal risk: {config.get('signal_risk_percent', '-')}%  \n"
     f"Global volume cap: {config.get('max_global_volume', '-')} lots  \n"
+    f"Spread cap: {config.get('max_spread_points') or 'off'} pts  \n"
+    f"Deviation: {config.get('deviation', '-')} pts  \n"
     f"Drawdown limit: {config.get('max_daily_drawdown', '-')}%"
 )
 
