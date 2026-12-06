@@ -118,7 +118,7 @@ jobs:
       MAX_TOTAL_VOLUME: ${{ vars.MAX_TOTAL_VOLUME || '0.5' }}
       MAX_SPREAD_POINTS: ${{ vars.MAX_SPREAD_POINTS || '0' }}
       DEVIATION: ${{ vars.DEVIATION || '30' }}
-      BREAKER_CLOSE_SCOPE: ${{ vars.BREAKER_CLOSE_SCOPE || 'all' }}
+      BREAKER_CLOSE_SCOPE: ${{ vars.BREAKER_CLOSE_SCOPE || 'bot' }}
       MAGIC: ${{ vars.MAGIC || '20261205' }}
 
     steps:

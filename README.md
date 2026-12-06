@@ -290,9 +290,9 @@ run for tiny ATR drift.
   `daily.halted=true`.
 - Reset: the next UTC day, or manually editing `state.json`.
 
-`BREAKER_CLOSE_SCOPE=all` closes every position in the account, including
-manual trades. Set `BREAKER_CLOSE_SCOPE=bot` to close only positions with the
-bot's magic number.
+`BREAKER_CLOSE_SCOPE=bot` (default) closes only positions carrying the bot's
+magic numbers, so manual trades are never flattened. Set it to `all` if you
+want the breaker to flatten the entire account.
 
 ---
 
@@ -416,7 +416,7 @@ workflow.
 | `MAX_GLOBAL_VOLUME` | `10.0` | lots across every bot basket |
 | `MAX_SPREAD_POINTS` | `0` | spread ceiling; `0` disables the guard |
 | `DEVIATION` | `30` | maximum market-order slippage in points |
-| `BREAKER_CLOSE_SCOPE` | `all` | `all` or `bot` |
+| `BREAKER_CLOSE_SCOPE` | `bot` | `all` or `bot` |
 | `MAGIC` | `20261205` | bot position tag |
 
 **Before enabling the schedule, set `DRY_RUN=true`.** Validate on a demo

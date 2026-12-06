@@ -116,7 +116,7 @@ class Settings:
     max_global_volume: float = 10.0
     max_spread_points: float = 0.0
     free_margin_buffer: float = 0.50
-    breaker_close_scope: str = "all"
+    breaker_close_scope: str = "bot"
 
     magic: int = 20_261_205
     deviation: int = 30
@@ -218,7 +218,7 @@ class Settings:
             max_global_volume=_env_float("MAX_GLOBAL_VOLUME", 10.0),
             max_spread_points=_env_float("MAX_SPREAD_POINTS", 0.0),
             free_margin_buffer=_env_float("FREE_MARGIN_BUFFER", 0.50),
-            breaker_close_scope=_env("BREAKER_CLOSE_SCOPE", "all").lower(),
+            breaker_close_scope=_env("BREAKER_CLOSE_SCOPE", "bot").lower(),
             magic=_env_int("MAGIC", 20_261_205),
             deviation=_env_int("DEVIATION", 30),
             dry_run=_env_bool("DRY_RUN", True),
