@@ -1,0 +1,5 @@
+# Linux bot dependencies. The native MetaTrader5 wheel is Windows-only, so the
+# container talks to MT5 inside the VNC container over RPyC.
+mt5linux==0.2.4
+requests>=2.31
+python-dotenv>=1.0

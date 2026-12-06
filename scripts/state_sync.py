@@ -16,6 +16,9 @@ import sys
 import time
 
 import requests
+from dotenv import load_dotenv
+
+load_dotenv()
 
 API_URL = "https://api.github.com"
 API_VERSION = "2022-11-28"

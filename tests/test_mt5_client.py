@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import sys
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from config import Settings
 from core.models import Position
-from core.mt5_client import MT5Client, MT5TradingDisabled
+from core.mt5_client import MT5Client, MT5TradingDisabled, _load_mt5
 
 
 class FakeMT5:
@@ -320,6 +322,37 @@ class MT5ClientTests(unittest.TestCase):
         client.shutdown()
         self.assertFalse(fake.initialized)
         self.assertFalse(client.connected)
+
+    def test_rpc_bridge_is_selected_from_settings(self):
+        calls = {}
+
+        class FakeMT5Linux:
+            def __init__(self, host, port):
+                calls["host"] = host
+                calls["port"] = port
+
+        module = SimpleNamespace(MetaTrader5=FakeMT5Linux)
+        settings = make_settings(mt5_rpc_host="mt5", mt5_rpc_port=8001)
+        with patch.dict(sys.modules, {"mt5linux": module}):
+            _load_mt5(settings)
+        self.assertEqual(calls, {"host": "mt5", "port": 8001})
+
+    def test_rpc_connect_does_not_send_windows_only_kwargs(self):
+        fake = FakeMT5()
+        seen = {}
+        original = fake.initialize
+
+        def initialize(**kwargs):
+            seen.update(kwargs)
+            return original(**kwargs)
+
+        fake.initialize = initialize
+        client, _ = make_client(fake, mt5_rpc_host="mt5", mt5_rpc_port=8001)
+        client.connect()
+        self.assertEqual(
+            set(seen),
+            {"login", "password", "server"},
+        )
 
 
 if __name__ == "__main__":

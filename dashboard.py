@@ -957,16 +957,16 @@ st.sidebar.divider()
 st.sidebar.markdown('<div class="eyebrow">Config</div>', unsafe_allow_html=True)
 st.sidebar.caption(
     f"Symbols: {', '.join(config.get('symbols') or ['BITCOIN'])}  \n"
-    f"Timeframe: {config.get('timeframe', 'M15')}  \n"
+    f"Timeframes: {', '.join(config.get('timeframes') or [config.get('timeframe', 'M15')])}  \n"
+    f"Chart: {config.get('timeframe', 'M15')}  \n"
     f"Entry mode: {config.get('entry_mode', 'signal')}  \n"
     f"Reversal confirm: {config.get('confirm_reversal', False)}  \n"
     f"Trend filter: {config.get('trend_timeframe') or 'off'}  \n"
     f"Base lot: {config.get('base_lot', '-')}  \n"
     f"Max levels: {config.get('max_levels', '-')}  \n"
-    f"Max baskets: {config.get('max_baskets_per_symbol', '-')}  \n"
+    f"Sizing: engine-sized by risk  \n"
     f"Max bursts/day: {config.get('max_bursts_per_day', 0) or 'off'}  \n"
     f"Signal risk: {config.get('signal_risk_percent', '-')}%  \n"
-    f"Global volume cap: {config.get('max_global_volume', '-')} lots  \n"
     f"Spread cap: {config.get('max_spread_points') or 'off'} pts  \n"
     f"Deviation: {config.get('deviation', '-')} pts  \n"
     f"Drawdown limit: {config.get('max_daily_drawdown', '-')}%"
@@ -1286,6 +1286,36 @@ else:
     if payload.get("error"):
         st.error(f"{selected}: {payload['error']}")
 
+    chart_tf = payload.get("chart_timeframe") or config.get("timeframe", "M15")
+    timeframe_payload = payload.get("timeframes") or {}
+    if timeframe_payload:
+        st.markdown(
+            f'<div class="eyebrow">Timeframe scan · chart {esc(chart_tf)}</div>',
+            unsafe_allow_html=True,
+        )
+        configured_frames = config.get("timeframes") or list(
+            timeframe_payload.keys()
+        )
+        rows = []
+        for frame in configured_frames:
+            candidate = timeframe_payload.get(frame)
+            if not candidate:
+                continue
+            rows.append(
+                {
+                    "TF": frame,
+                    "Signal": candidate.get("direction") or "—",
+                    "RSI": (
+                        round(float(candidate["rsi"]), 2)
+                        if candidate.get("rsi") is not None
+                        else None
+                    ),
+                    "Trend": candidate.get("trend_timeframe") or "off",
+                    "Reason": candidate.get("reason") or "",
+                }
+            )
+        st.dataframe(rows, hide_index=True, use_container_width=True)
+
     if chart:
         times = [
             datetime.fromtimestamp(int(candle["time"]), tz=timezone.utc).astimezone(
@@ -1395,7 +1425,8 @@ else:
         info_cols[2].metric("ATR", number(payload.get("atr"), 2))
         info_cols[3].metric("Spread", f"{number(payload.get('spread_points'), 0)} pts")
         signal = (payload.get("signal") or {}).get("direction") or "NEUTRAL"
-        info_cols[4].metric("Signal", signal)
+        signal_tf = (payload.get("signal") or {}).get("timeframe") or chart_tf
+        info_cols[4].metric("Signal", f"{signal} · {signal_tf}")
     else:
         st.info(f"No candles stored for {selected}.")
 

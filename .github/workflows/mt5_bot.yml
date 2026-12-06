@@ -89,11 +89,12 @@ jobs:
       DRY_RUN: ${{ inputs.dry_run || vars.DRY_RUN || 'false' }}
       SYMBOLS: ${{ inputs.symbols || vars.SYMBOLS || 'BITCOIN' }}
       TIMEFRAME: ${{ vars.TIMEFRAME || 'M15' }}
+      TIMEFRAMES: ${{ vars.TIMEFRAMES || 'M1,M5,M15,M30,H1,H4' }}
       HISTORY_CANDLES: ${{ vars.HISTORY_CANDLES || '400' }}
       RSI_PERIOD: ${{ vars.RSI_PERIOD || '7' }}
       ATR_PERIOD: ${{ vars.ATR_PERIOD || '14' }}
       CONFIRM_REVERSAL: ${{ vars.CONFIRM_REVERSAL || 'false' }}
-      TREND_TIMEFRAME: ${{ vars.TREND_TIMEFRAME || '' }}
+      TREND_TIMEFRAME: ${{ vars.TREND_TIMEFRAME || 'auto' }}
       TREND_EMA_PERIOD: ${{ vars.TREND_EMA_PERIOD || '50' }}
       TRADE_HOURS_UTC: ${{ vars.TRADE_HOURS_UTC || '' }}
       MAX_BURSTS_PER_DAY: ${{ vars.MAX_BURSTS_PER_DAY || '0' }}
@@ -104,7 +105,7 @@ jobs:
       SIGNAL_RISK_PERCENT: ${{ vars.SIGNAL_RISK_PERCENT || '10' }}
       BASKET_RISK_ATR: ${{ vars.BASKET_RISK_ATR || '0.75' }}
       BASKET_TP_LADDER_ATR: ${{ vars.BASKET_TP_LADDER_ATR || '0.10' }}
-      MAX_GLOBAL_VOLUME: ${{ vars.MAX_GLOBAL_VOLUME || '0.5' }}
+      MAX_GLOBAL_VOLUME: ${{ vars.MAX_GLOBAL_VOLUME || '10.0' }}
       GRID_STEP_ATR: ${{ vars.GRID_STEP_ATR || '0.75' }}
       BASKET_TP_ATR: ${{ vars.BASKET_TP_ATR || '0.15' }}
       BASKET_TP_SPREAD_MULT: ${{ vars.BASKET_TP_SPREAD_MULT || '1.5' }}

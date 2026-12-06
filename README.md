@@ -60,17 +60,26 @@ ultimate-flipper-bot/
 │   ├── github_api.py        # dispatch, state, runs
 │   ├── indicators.py        # Wilder RSI and ATR
 │   ├── models.py            # MT5 data models
-│   ├── mt5_client.py        # native Windows client
+│   ├── mt5_client.py        # native Windows + mt5linux RPC client
 │   ├── risk_manager.py      # daily drawdown breaker
 │   ├── simulator.py         # deterministic fake broker
 │   └── state_store.py       # atomic JSON state
+├── deploy/vps/
+│   ├── linux/               # Android-friendly Docker VPS path
+│   │   ├── bootstrap.sh
+│   │   ├── manage.sh
+│   │   └── README.md
+│   └── windows/             # optional Windows VPS scripts
 ├── scripts/generate_auth.py # bcrypt master password + cookie key
-├── strategy/engine.py       # RSI signal
-├── tests/                   # 99 tests
+├── strategy/engine.py       # multi-timeframe RSI signal
+├── tests/                   # 111 tests
 ├── config.py                # environment settings
 ├── dashboard.py             # Streamlit control room
+├── docker-compose.yml       # MT5 + bot + state sync
+├── Dockerfile               # Linux bot image
 ├── main.py                  # --once / --check / --simulate / loop
 ├── requirements-bot.txt     # Windows bot runtime (MetaTrader5)
+├── requirements-bot-linux.txt # Linux bot runtime (mt5linux)
 ├── requirements.txt         # dashboard runtime (Linux-safe)
 ├── requirements-test.txt    # Linux test runtime
 └── state.json               # committed by the workflow
@@ -82,25 +91,32 @@ ultimate-flipper-bot/
 
 ### Entry
 
-- Timeframe: `M15`
-- RSI period: `7`
-- `ENTRY_MODE=signal`: RSI < 30 -> **BUY**, RSI > 70 -> **SELL**, otherwise hold
+- Timeframes: every entry in `TIMEFRAMES`
+  (`M1,M5,M15,M30,H1,H4` by default)
+- RSI period: `7` (the VPS preset uses `14`)
+- `ENTRY_MODE=signal`: RSI < `RSI_OVERSOLD` -> **BUY**, RSI >
+  `RSI_OVERBOUGHT` -> **SELL**, otherwise hold
 - `ENTRY_MODE=always`: RSI <= 50 -> **BUY**, RSI > 50 -> **SELL**
 
-The workflow defaults to `ENTRY_MODE=signal`, the original 30/70 trigger.
-The continuous loop still scans every 30 seconds, so a signal is acted on
-immediately instead of waiting for the next 15-minute cron.
+Every timeframe is evaluated each loop. When several timeframes have a valid
+signal, the highest timeframe wins; ties inside one timeframe go to the more
+stretched RSI. A symbol only opens one burst at a time, and existing baskets
+are managed with the ATR of the timeframe that opened them.
+
+The workflow defaults to `ENTRY_MODE=signal`. The continuous loop still scans
+every 30 seconds, so a signal is acted on immediately instead of waiting for
+the next candle close.
 
 `ENTRY_MODE=always` is the aggressive mode. It keeps an adaptive burst of
 baskets active per symbol: when the baskets close at TP, the next scan
 re-enters in the mean-reversion direction. It can sit in drawdown while the
-grid works. The 30% daily breaker, per-basket cap and global volume cap still
+grid works. The daily breaker, per-basket cap and global volume cap still
 apply. It is not a guarantee of profit.
 
-By default the signal uses the last **closed** M15 bar. MT5 returns the
-still-forming bar as the newest element; using it makes the signal repaint
-inside the candle. Set `SIGNAL_ON_CLOSED_CANDLES=false` if you want the live
-bar.
+By default the signal uses the last **closed** candle on each timeframe. MT5
+returns the still-forming bar as the newest element; using it makes the signal
+repaint inside the candle. Set `SIGNAL_ON_CLOSED_CANDLES=false` if you want the
+live bar.
 
 ### Grid
 
@@ -183,37 +199,41 @@ same-symbol positions and independent baskets cannot exist as separate tickets.
 The bot reads `margin_mode` from MT5 and automatically limits a netting account
 to one basket per symbol instead of firing a burst.
 
-### Clean 1-minute mode
+### Multi-timeframe mode
 
-A raw M15 strategy dropped onto M1 is noisy. The clean M1 configuration adds
-four filters:
+A raw RSI trigger on any timeframe is noisy. The multi-timeframe configuration
+adds these filters:
 
-- **Higher-timeframe trend filter.** M1 signal, M15 EMA50 direction check. BUY
-  only when M15 price is above the EMA, SELL only when it is below.
+- **Per-timeframe trend filter.** `TREND_TIMEFRAME=auto` walks one step higher
+  for confirmation. M1 uses M15 EMA50, M5 uses M30, M15 uses H1, M30 uses H4,
+  H1 uses D1. BUY only above the EMA, SELL only below.
 - **Reversal confirmation.** A BUY requires the RSI to cross back above the
   oversold line; a SELL requires a cross back below the overbought line. The bot
   does not catch a falling knife and does not enter just because RSI is extreme.
-- **Daily burst cap.** `MAX_BURSTS_PER_DAY` stops the engine after a fixed
-  number of new bursts, even if the signal keeps firing.
+- **Adaptive burst cap.** `MAX_BURSTS_PER_DAY=0` means no fixed daily cap; the
+  sizer decides how many bursts the account can afford. Set a number to impose
+  a manual cap.
 - **Session and spread guards.** `TRADE_HOURS_UTC` and `MAX_SPREAD_POINTS`
   reject thin or out-of-hours entries.
 
-Use this preset for M1:
+Use this multi-timeframe preset:
 
 ```env
-TIMEFRAME=M1
+# Chart timeframe; the scanner covers every entry in TIMEFRAMES.
+TIMEFRAME=M15
+TIMEFRAMES=M1,M5,M15,M30,H1,H4
 HISTORY_CANDLES=400
 RSI_PERIOD=14
 RSI_OVERSOLD=20
 RSI_OVERBOUGHT=80
 ATR_PERIOD=14
 CONFIRM_REVERSAL=true
-TREND_TIMEFRAME=M15
+TREND_TIMEFRAME=auto
 TREND_EMA_PERIOD=50
 TRADE_HOURS_UTC=0-24
-MAX_BURSTS_PER_DAY=6
+MAX_BURSTS_PER_DAY=0
 
-MAX_LEVELS=3
+MAX_LEVELS=6
 MARTINGALE_MULT=1.3
 GRID_STEP_ATR=1.25
 BASKET_TP_ATR=0.50
@@ -221,16 +241,22 @@ BASKET_TP_SPREAD_MULT=3.0
 BASKET_TP_LADDER_ATR=0.20
 SIGNAL_RISK_PERCENT=3
 BASKET_RISK_ATR=1.0
-MAX_BASKETS_PER_SYMBOL=15
-MAX_GLOBAL_VOLUME=0.15
+MAX_BASKETS_PER_SYMBOL=100
+MAX_GLOBAL_VOLUME=10.0
 MAX_DAILY_DRAWDOWN=15
 MAX_SPREAD_POINTS=3000
 DEVIATION=500
 ```
 
 `TRADE_HOURS_UTC=0-24` is a 24-hour window. Set `7-21` to trade only the
-London and New York sessions. Leave `TREND_TIMEFRAME` blank to disable the
-trend filter, or set `CONFIRM_REVERSAL=false` to enter at the raw RSI extreme.
+London and New York sessions. Leave `TREND_TIMEFRAME` blank (or set `off`) to
+disable the trend filter, or set `CONFIRM_REVERSAL=false` to enter at the raw
+RSI extreme.
+
+With `TIMEFRAMES`, every listed timeframe is scanned each loop. When more than
+one timeframe has a valid signal, the highest timeframe wins; ties inside one
+timeframe go to the more stretched RSI. `TREND_TIMEFRAME=auto` walks one step
+higher for confirmation: M1→M15, M5→M30, M15→H1, M30→H4, H1→D1, H4→D1.
 
 ### Basket take profit
 
@@ -362,21 +388,21 @@ workflow.
 |---|---|---|
 | `DRY_RUN` | `false` | `true` keeps scheduled runs order-free |
 | `SYMBOLS` | `BITCOIN` | comma-separated symbols |
-| `TIMEFRAME` | `M15` | entry timeframe |
-| `ENTRY_MODE` | `signal` | `signal` uses 30/70; `always` keeps a basket burst active |
+| `TIMEFRAME` | `M15` | chart timeframe on the dashboard |
+| `TIMEFRAMES` | `M1,M5,M15,M30,H1,H4` | entry timeframes scanned each loop |
+| `ENTRY_MODE` | `signal` | `signal` uses the RSI bands; `always` keeps a basket burst active |
 | `BASE_LOT` | `0.01` | first level |
 | `MARTINGALE_MULT` | `1.6` | grid multiplier |
-| `TIMEFRAME` | `M15` | signal timeframe; use `M1` for scalping |
-| `HISTORY_CANDLES` | `400` | candles loaded for indicators |
+| `HISTORY_CANDLES` | `400` | candles loaded per timeframe |
 | `RSI_PERIOD` | `7` | RSI lookback |
 | `ATR_PERIOD` | `14` | ATR lookback |
-| `CONFIRM_REVERSAL` | `false` | require RSI to turn before entry |
-| `TREND_TIMEFRAME` | blank | higher timeframe for the EMA trend filter |
+| `CONFIRM_REVERSAL` | `false` | require RSI to cross back before entry |
+| `TREND_TIMEFRAME` | `auto` | higher timeframe for the EMA filter; `auto`, blank/off, or one timeframe |
 | `TREND_EMA_PERIOD` | `50` | EMA period on the trend timeframe |
 | `TRADE_HOURS_UTC` | blank | entry window, for example `7-21` |
 | `MAX_BURSTS_PER_DAY` | `0` | daily burst cap; `0` means no cap |
 | `MAX_LEVELS` | `6` | maximum grid levels per basket |
-| `MAX_BASKETS_PER_SYMBOL` | `100` | hard ceiling for independent baskets |
+| `MAX_BASKETS_PER_SYMBOL` | `100` | hard ceiling; the adaptive sizer usually opens fewer |
 | `SIGNAL_RISK_PERCENT` | `10` | percent of equity risked per signal burst |
 | `BASKET_RISK_ATR` | `0.75` | ATR multiple used for per-basket risk |
 | `BASKET_TP_LADDER_ATR` | `0.10` | ATR spacing between basket TPs |
@@ -385,10 +411,9 @@ workflow.
 | `BASKET_TP_SPREAD_MULT` | `1.5` | spread multiple for TP buffer |
 | `MAX_DAILY_DRAWDOWN` | `30` | percent |
 | `MAX_TOTAL_VOLUME` | `0.5` | lots per basket |
-| `MAX_GLOBAL_VOLUME` | `0.5` | lots across every bot basket |
+| `MAX_GLOBAL_VOLUME` | `10.0` | lots across every bot basket |
 | `MAX_SPREAD_POINTS` | `0` | spread ceiling; `0` disables the guard |
 | `DEVIATION` | `30` | maximum market-order slippage in points |
-| `MAX_SPREAD_POINTS` | `0` | 0 disables |
 | `BREAKER_CLOSE_SCOPE` | `all` | `all` or `bot` |
 | `MAGIC` | `20261205` | bot position tag |
 
@@ -433,8 +458,10 @@ restart is dispatched.
 
 GitHub-hosted jobs have a hard **6-hour limit** and scheduled runs can be
 delayed. A rolling block is the closest continuous mode GitHub Actions allows.
-For zero-gap 24/7 execution, run `python main.py` on a Windows VPS or a
-self-hosted Windows runner.
+For zero-gap 24/7 execution, use the Linux VPS path in
+[`deploy/vps/linux/README.md`](deploy/vps/linux/README.md). It runs MT5 under
+Wine in Docker and the bot in a restart-safe container, managed entirely from
+Termux over SSH.
 
 `scripts/state_sync.py` commits `state.json` every 5 minutes while the stream
 runs, so the dashboard stays current without waiting for the job to end.
@@ -451,10 +478,11 @@ runs, so the dashboard stays current without waiting for the job to end.
 - The bot's account name, balance, positions and actions appear in
   `state.json`. If that must stay private, use a private repo plus a VPS.
 
-Cheap Windows VPS options for true 24/7 (2026 pricing): Cloudzy around
-$7.48/mo for 2GB, Hyonix around $6.50/mo for 2GB with Windows included,
-VPS-Mart around $5.99/mo. A 2GB Windows server is enough for MT5 plus this
-Python bot.
+Cheap **Linux** VPS options for true 24/7 (2026 pricing): Hetzner CX22 around
+€3.79/mo for 2GB, Contabo VPS S around €5.50/mo, Netcup VPS 1000 around
+€4/mo. Choose **x86_64**, not ARM: the MT5 Wine image does not support ARM.
+See [`deploy/vps/linux/README.md`](deploy/vps/linux/README.md) for the
+one-command bootstrap.
 
 ---
 

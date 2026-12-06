@@ -13,6 +13,7 @@ import logging
 import os
 import sys
 import time
+from logging.handlers import RotatingFileHandler
 from datetime import datetime, timezone
 from typing import Any, Sequence
 
@@ -24,6 +25,17 @@ from core.risk_manager import DailyState, RiskManager
 from core.simulator import SimulatedMT5Client
 from core.state_store import StateStore, utc_now_iso
 from strategy.engine import FlipperStrategy
+
+TIMEFRAME_MINUTES = {
+    "M1": 1,
+    "M5": 5,
+    "M15": 15,
+    "M30": 30,
+    "H1": 60,
+    "H4": 240,
+    "D1": 1440,
+    "W1": 10080,
+}
 
 
 def build_logger(settings: Settings) -> logging.Logger:
@@ -43,7 +55,12 @@ def build_logger(settings: Settings) -> logging.Logger:
     if settings.log_file:
         directory = os.path.dirname(os.path.abspath(settings.log_file))
         os.makedirs(directory, exist_ok=True)
-        file_handler = logging.FileHandler(settings.log_file, encoding="utf-8")
+        file_handler = RotatingFileHandler(
+            settings.log_file,
+            maxBytes=10 * 1024 * 1024,
+            backupCount=5,
+            encoding="utf-8",
+        )
         file_handler.setFormatter(formatter)
         logger.addHandler(file_handler)
 
@@ -293,11 +310,11 @@ class FlipperBot:
             for symbol in self.settings.symbols:
                 try:
                     self.client.ensure_symbol(symbol)
-                    candles = self.client.get_rates(
-                        symbol, self.settings.history_candles
+                    signals, candles_by_tf, chart_tf, chosen = (
+                        self._scan_timeframes(symbol)
                     )
-                    trend_candles = self._trend_candles(symbol)
-                    signal = self.strategy.evaluate(candles, trend_candles)
+                    signal = chosen or signals[chart_tf]
+                    candles = candles_by_tf[chart_tf]
                     tick = self.client.get_tick(symbol)
                     info = self.client.get_symbol_info(symbol)
                     positions = self.client.get_positions(symbol=symbol)
@@ -308,11 +325,22 @@ class FlipperBot:
                     basket = self.baskets.basket_for(baskets, symbol)
                     target_tp = None
                     if basket:
+                        basket_frame = (
+                            basket.timeframe or self.settings.timeframe
+                        )
+                        basket_signal = (
+                            signals.get(basket_frame) or signal
+                        )
                         target_tp = self.baskets.basket_tp(
-                            basket, signal.atr, info, tick
+                            basket, basket_signal.atr, info, tick
                         )
                     symbols[symbol] = {
                         "signal": signal.to_dict(),
+                        "timeframes": {
+                            frame: candidate.to_dict()
+                            for frame, candidate in signals.items()
+                        },
+                        "chart_timeframe": chart_tf,
                         "tick": {
                             "bid": tick.bid,
                             "ask": tick.ask,
@@ -352,9 +380,11 @@ class FlipperBot:
         baskets: list[Basket],
         actions: list[dict],
     ) -> dict:
-        candles = self.client.get_rates(symbol, self.settings.history_candles)
-        trend_candles = self._trend_candles(symbol)
-        signal = self.strategy.evaluate(candles, trend_candles)
+        signals, candles_by_tf, chart_tf, chosen = self._scan_timeframes(
+            symbol
+        )
+        signal = chosen or signals[chart_tf]
+        candles = candles_by_tf[chart_tf]
         tick = self.client.get_tick(symbol)
         info = self.client.get_symbol_info(symbol)
         symbol_baskets = self.baskets.baskets_for_symbol(baskets, symbol)
@@ -370,6 +400,11 @@ class FlipperBot:
             "rsi": round(signal.rsi, 2) if signal.rsi is not None else None,
             "atr": round(signal.atr, 5) if signal.atr is not None else None,
             "signal": signal.to_dict(),
+            "timeframes": {
+                frame: candidate.to_dict()
+                for frame, candidate in signals.items()
+            },
+            "chart_timeframe": chart_tf,
             "basket": None,
             "baskets": [],
             "chart": [
@@ -380,14 +415,17 @@ class FlipperBot:
 
         if symbol_baskets:
             for basket in symbol_baskets:
+                basket_frame = basket.timeframe or self.settings.timeframe
+                basket_signal = signals.get(basket_frame) or signal
+                basket_atr = basket_signal.atr
                 target_tp = self._update_basket_tp(
-                    symbol, basket, signal.atr, info, tick, actions
+                    symbol, basket, basket_atr, info, tick, actions
                 )
                 entry_price = (
                     tick.ask if basket.direction == "BUY" else tick.bid
                 )
                 if self.baskets.should_add(
-                    basket, entry_price, signal.atr, info
+                    basket, entry_price, basket_atr, info
                 ):
                     can_add, reason, next_lot = self.baskets.can_add_level(
                         basket,
@@ -403,7 +441,10 @@ class FlipperBot:
                             basket.direction,
                             next_lot,
                             target_tp,
-                            comment=f"{basket.name}-L{basket.levels + 1}",
+                            comment=(
+                                f"{basket.timeframe or self.settings.timeframe} "
+                                f"{basket.name}-L{basket.levels + 1}"
+                            ),
                             actions=actions,
                             magic=basket.magic,
                             slot=basket.slot,
@@ -420,7 +461,7 @@ class FlipperBot:
                                 1.0 + self.settings.free_margin_buffer
                             )
                             self._rebalance_after_fill(
-                                symbol, signal.atr, actions
+                                symbol, signals, basket_atr, actions
                             )
                     else:
                         record(
@@ -429,6 +470,7 @@ class FlipperBot:
                             symbol=symbol,
                             basket=basket.name,
                             slot=basket.slot,
+                            timeframe=basket.timeframe,
                             reason=reason,
                             levels=basket.levels,
                         )
@@ -439,6 +481,7 @@ class FlipperBot:
                         symbol=symbol,
                         basket=basket.name,
                         slot=basket.slot,
+                        timeframe=basket.timeframe,
                         direction=basket.direction,
                         levels=basket.levels,
                         tp=round(target_tp, info.digits),
@@ -452,6 +495,7 @@ class FlipperBot:
                     actions,
                     "entry_skip",
                     symbol=symbol,
+                    timeframe=signal.timeframe,
                     reason="outside TRADE_HOURS_UTC",
                     hour_utc=datetime.now(timezone.utc).hour,
                 )
@@ -460,6 +504,7 @@ class FlipperBot:
                     actions,
                     "entry_skip",
                     symbol=symbol,
+                    timeframe=signal.timeframe,
                     reason="spread filter",
                     spread_points=round(tick.spread / info.point, 1),
                 )
@@ -480,8 +525,13 @@ class FlipperBot:
                 actions,
                 "scan",
                 symbol=symbol,
+                timeframe=signal.timeframe,
                 rsi=round(signal.rsi, 2) if signal.rsi is not None else None,
                 reason=signal.reason,
+                timeframes={
+                    frame: candidate.direction
+                    for frame, candidate in signals.items()
+                },
             )
 
         refreshed_positions = self.client.get_positions(symbol=symbol)
@@ -583,6 +633,7 @@ class FlipperBot:
             "basket_plan",
             symbol=symbol,
             direction=direction,
+            timeframe=signal.timeframe,
             **sizing,
         )
         if wanted <= 0:
@@ -637,7 +688,10 @@ class FlipperBot:
                 direction,
                 volume,
                 target_tp,
-                comment=f"FLIP-B{slot + 1}-L1",
+                comment=(
+                    f"{signal.timeframe or self.settings.timeframe} "
+                    f"B{slot + 1}-L1"
+                ),
                 actions=actions,
                 magic=magic,
                 slot=slot,
@@ -663,11 +717,14 @@ class FlipperBot:
                 "burst_opened",
                 symbol=symbol,
                 direction=direction,
+                timeframe=signal.timeframe,
                 baskets=opened,
                 day_bursts=daily.bursts,
                 limit=self.settings.max_bursts_per_day,
             )
-            self._rebalance_after_fill(symbol, signal.atr, actions)
+            self._rebalance_after_fill(
+                symbol, {signal.timeframe: signal}, signal.atr, actions
+            )
 
     def _update_basket_tp(
         self,
@@ -716,7 +773,11 @@ class FlipperBot:
         return target_tp
 
     def _rebalance_after_fill(
-        self, symbol: str, atr: float | None, actions: list[dict]
+        self,
+        symbol: str,
+        signals: dict[str, Any],
+        fallback_atr: float | None,
+        actions: list[dict],
     ) -> None:
         positions = self.client.get_positions(symbol=symbol)
         positions = [p for p in positions if p.magic in self.bot_magics]
@@ -724,6 +785,9 @@ class FlipperBot:
         info = self.client.get_symbol_info(symbol)
         tick = self.client.get_tick(symbol)
         for basket in self.baskets.baskets_for_symbol(baskets, symbol):
+            basket_frame = basket.timeframe or self.settings.timeframe
+            candidate = signals.get(basket_frame)
+            atr = candidate.atr if candidate is not None else fallback_atr
             self._update_basket_tp(
                 symbol, basket, atr, info, tick, actions
             )
@@ -782,8 +846,73 @@ class FlipperBot:
         )
         return result
 
-    def _trend_candles(self, symbol: str):
-        if not self.settings.trend_timeframe:
+    def _scan_timeframes(self, symbol: str):
+        """Evaluate every configured timeframe for one symbol."""
+
+        frames = self.settings.active_timeframes()
+        signals: dict[str, Any] = {}
+        candles_by_tf: dict[str, list] = {}
+        trend_cache: dict[str, Any] = {}
+
+        for frame in frames:
+            candles = self.client.get_rates(
+                symbol,
+                self.settings.history_candles,
+                timeframe=frame,
+            )
+            trend_frame = self.settings.trend_timeframe_for(frame)
+            trend_candles = None
+            if trend_frame:
+                if trend_frame not in trend_cache:
+                    trend_cache[trend_frame] = self._trend_candles(
+                        symbol, trend_frame
+                    )
+                trend_candles = trend_cache[trend_frame]
+            signals[frame] = self.strategy.evaluate(
+                candles,
+                trend_candles,
+                timeframe=frame,
+                trend_timeframe=trend_frame,
+            )
+            candles_by_tf[frame] = candles
+
+        chosen = self._select_signal(signals)
+        chart_frame = (
+            self.settings.timeframe
+            if self.settings.timeframe in candles_by_tf
+            else frames[0]
+        )
+        return signals, candles_by_tf, chart_frame, chosen
+
+    @staticmethod
+    def _select_signal(signals: dict[str, Any]):
+        """Pick the highest-timeframe actionable signal.
+
+        Ties inside one timeframe go to the more stretched RSI.  A symbol only
+        opens one burst at a time, so this is the arbitration rule.
+        """
+
+        actionable = [
+            candidate
+            for candidate in signals.values()
+            if candidate.direction
+        ]
+        if not actionable:
+            return None
+        return max(
+            actionable,
+            key=lambda candidate: (
+                TIMEFRAME_MINUTES.get(candidate.timeframe, 0),
+                abs(
+                    (candidate.rsi if candidate.rsi is not None else 50.0)
+                    - 50.0
+                ),
+            ),
+        )
+
+    def _trend_candles(self, symbol: str, timeframe: str):
+        trend = (timeframe or "").strip().upper()
+        if not trend or trend in {"AUTO", "OFF", "NONE"}:
             return None
         count = max(
             self.settings.history_candles,
@@ -792,7 +921,7 @@ class FlipperBot:
         return self.client.get_rates(
             symbol,
             count,
-            timeframe=self.settings.trend_timeframe,
+            timeframe=trend,
         )
 
     def _session_ok(self) -> bool:

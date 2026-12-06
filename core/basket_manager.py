@@ -9,6 +9,8 @@ from typing import Iterable, Sequence
 from config import Settings
 from core.models import Position, SymbolInfo, Tick
 
+TIMEFRAME_TOKENS = {"M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1"}
+
 
 @dataclass(frozen=True)
 class Basket:
@@ -23,6 +25,7 @@ class Basket:
     opened_at: int
     magic: int = 0
     slot: int = 0
+    timeframe: str = ""
 
     @property
     def levels(self) -> int:
@@ -43,6 +46,7 @@ class Basket:
             "name": self.name,
             "magic": self.magic,
             "slot": self.slot,
+            "timeframe": self.timeframe,
             "levels": self.levels,
             "volume": round(self.volume, 4),
             "avg_entry": round(self.avg_entry, 5),
@@ -133,12 +137,20 @@ class BasketManager:
                     opened_at=ordered[0].time,
                     magic=magic,
                     slot=self.slot_for_magic(magic, symbol),
+                    timeframe=self._timeframe_from_comment(
+                        ordered[0].comment
+                    ),
                 )
             )
         return sorted(
             baskets,
             key=lambda b: (b.symbol, b.slot, b.opened_at, b.magic),
         )
+
+    @staticmethod
+    def _timeframe_from_comment(comment: str) -> str:
+        token = (comment or "").strip().split(" ", 1)[0].upper()
+        return token if token in TIMEFRAME_TOKENS else ""
 
     def baskets_for_symbol(
         self, baskets: Sequence[Basket], symbol: str

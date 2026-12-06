@@ -18,6 +18,8 @@ class Signal:
     price: float | None
     reason: str
     candle_count: int
+    timeframe: str = ""
+    trend_timeframe: str = ""
 
     def to_dict(self) -> dict:
         return {
@@ -27,6 +29,8 @@ class Signal:
             "price": round(self.price, 5) if self.price is not None else None,
             "reason": self.reason,
             "candle_count": self.candle_count,
+            "timeframe": self.timeframe,
+            "trend_timeframe": self.trend_timeframe,
         }
 
 
@@ -38,9 +42,17 @@ class FlipperStrategy:
         self,
         candles: Sequence[Candle],
         trend_candles: Sequence[Candle] | None = None,
+        timeframe: str | None = None,
+        trend_timeframe: str | None = None,
     ) -> Signal:
+        label = (timeframe or self.settings.timeframe).upper()
+        trend_label = (
+            self.settings.trend_timeframe_for(label)
+            if trend_timeframe is None
+            else (trend_timeframe or "").strip().upper()
+        )
         # MT5 returns the still-forming bar as the last element.  Trading the
-        # previous closed bar keeps the signal stable across a 15-minute cron.
+        # previous closed bar keeps the signal stable across the fast scan loop.
         series = candles
         if self.settings.use_closed_candles and len(candles) > 1:
             series = candles[:-1]
@@ -53,6 +65,8 @@ class FlipperStrategy:
                 price=series[-1].close if series else None,
                 reason="not enough candles",
                 candle_count=len(series),
+                timeframe=label,
+                trend_timeframe=trend_label,
             )
 
         closes = [c.close for c in series]
@@ -68,6 +82,8 @@ class FlipperStrategy:
                 price=price,
                 reason="indicator warm-up incomplete",
                 candle_count=len(series),
+                timeframe=label,
+                trend_timeframe=trend_label,
             )
 
         if self.settings.entry_mode == "always":
@@ -124,7 +140,7 @@ class FlipperStrategy:
             direction = None
             reason = f"RSI {rsi:.2f} inside neutral band"
 
-        if direction and self.settings.trend_timeframe:
+        if direction and trend_label:
             trend_series = list(trend_candles or [])
             if self.settings.use_closed_candles and len(trend_series) > 1:
                 trend_series = trend_series[:-1]
@@ -134,7 +150,7 @@ class FlipperStrategy:
             )
             if trend_ema is None or not trend_closes:
                 reason = (
-                    f"{self.settings.trend_timeframe} trend filter "
+                    f"{trend_label} trend filter "
                     "warm-up incomplete"
                 )
                 direction = None
@@ -146,7 +162,7 @@ class FlipperStrategy:
                 )
                 if not aligned:
                     reason = (
-                        f"{self.settings.trend_timeframe} trend filter "
+                        f"{trend_label} trend filter "
                         f"EMA{self.settings.trend_ema_period}: price "
                         f"{trend_price:.2f} is on the wrong side of "
                         f"{trend_ema:.2f}"
@@ -160,4 +176,6 @@ class FlipperStrategy:
             price=price,
             reason=reason,
             candle_count=len(series),
+            timeframe=label,
+            trend_timeframe=trend_label,
         )

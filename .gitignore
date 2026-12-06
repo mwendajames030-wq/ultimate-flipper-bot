@@ -17,6 +17,8 @@ venv/
 
 # Runtime
 logs/
+state/
+backups/
 state.sim.json
 
 # OS

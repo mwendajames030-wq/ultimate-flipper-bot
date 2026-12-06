@@ -46,6 +46,12 @@ def _env_symbols(name: str, default: str) -> tuple[str, ...]:
     return symbols or (default,)
 
 
+def _env_timeframes(name: str, default: str) -> tuple[str, ...]:
+    raw = _env(name, default)
+    frames = tuple(tf.strip().upper() for tf in raw.split(",") if tf.strip())
+    return frames or (default.upper(),)
+
+
 @dataclass(frozen=True)
 class Settings:
     """Immutable bot settings.
@@ -62,8 +68,14 @@ class Settings:
     mt5_timeout_ms: int = 60_000
     mt5_connect_retries: int = 3
 
+    # When set, talk to a MetaTrader 5 terminal through the mt5linux RPC
+    # bridge instead of the native Windows MetaTrader5 package.
+    mt5_rpc_host: str = ""
+    mt5_rpc_port: int = 8001
+
     symbols: tuple[str, ...] = ("BITCOIN",)
     timeframe: str = "M15"
+    timeframes: tuple[str, ...] = ()
     history_candles: int = 400
 
     rsi_period: int = 7
@@ -89,7 +101,7 @@ class Settings:
 
     # Independent baskets.  The engine decides how many to open from account
     # equity, free margin, drawdown headroom, volatility and signal strength.
-    max_baskets_per_symbol: int = 1
+    max_baskets_per_symbol: int = 100
     signal_risk_percent: float = 10.0
     basket_risk_atr: float = 0.75
     basket_tp_ladder_atr: float = 0.0
@@ -101,7 +113,7 @@ class Settings:
 
     max_daily_drawdown: float = 30.0
     max_total_volume: float = 0.50
-    max_global_volume: float = 0.50
+    max_global_volume: float = 10.0
     max_spread_points: float = 0.0
     free_margin_buffer: float = 0.50
     breaker_close_scope: str = "all"
@@ -116,9 +128,51 @@ class Settings:
     chart_candles: int = 120
     loop_interval: int = 60
 
+    def active_timeframes(self) -> tuple[str, ...]:
+        """Return the deduplicated scan universe in caller order."""
+
+        raw = self.timeframes or (self.timeframe,)
+        seen: set[str] = set()
+        frames: list[str] = []
+        for frame in raw:
+            label = (frame or "").strip().upper()
+            if label and label not in seen:
+                seen.add(label)
+                frames.append(label)
+        return tuple(frames)
+
+    def trend_timeframe_for(self, timeframe: str) -> str:
+        """Pick the confirmation timeframe for one entry timeframe.
+
+        ``TREND_TIMEFRAME=auto`` walks one meaningful step higher.  An explicit
+        value overrides it for every timeframe; blank or ``off`` disables the
+        filter.
+        """
+
+        configured = (self.trend_timeframe or "").strip().upper()
+        if configured in {"", "OFF", "NONE"}:
+            return ""
+        if configured != "AUTO":
+            return configured
+        return {
+            "M1": "M15",
+            "M5": "M30",
+            "M15": "H1",
+            "M30": "H4",
+            "H1": "D1",
+            "H4": "D1",
+            "D1": "W1",
+            "W1": "",
+        }.get((timeframe or "").strip().upper(), "")
+
     @classmethod
     def from_env(cls) -> "Settings":
         login_raw = _env("MT5_LOGIN")
+        frames = _env_timeframes(
+            "TIMEFRAMES",
+            _env("TIMEFRAME", "M15"),
+        )
+        chart_frame = _env("TIMEFRAME", frames[0]).upper()
         settings = cls(
             mt5_login=int(login_raw) if login_raw else None,
             mt5_password=_env("MT5_PASSWORD"),
@@ -127,8 +181,11 @@ class Settings:
             mt5_portable=_env_bool("MT5_PORTABLE", False),
             mt5_timeout_ms=_env_int("MT5_TIMEOUT_MS", 60_000),
             mt5_connect_retries=_env_int("MT5_CONNECT_RETRIES", 3),
+            mt5_rpc_host=_env("MT5_RPC_HOST"),
+            mt5_rpc_port=_env_int("MT5_RPC_PORT", 8001),
             symbols=_env_symbols("SYMBOLS", "BITCOIN"),
-            timeframe=_env("TIMEFRAME", "M15").upper(),
+            timeframe=chart_frame,
+            timeframes=frames,
             history_candles=_env_int("HISTORY_CANDLES", 400),
             rsi_period=_env_int("RSI_PERIOD", 7),
             rsi_oversold=_env_float("RSI_OVERSOLD", 30.0),
@@ -158,7 +215,7 @@ class Settings:
             ),
             max_daily_drawdown=_env_float("MAX_DAILY_DRAWDOWN", 30.0),
             max_total_volume=_env_float("MAX_TOTAL_VOLUME", 0.50),
-            max_global_volume=_env_float("MAX_GLOBAL_VOLUME", 0.50),
+            max_global_volume=_env_float("MAX_GLOBAL_VOLUME", 10.0),
             max_spread_points=_env_float("MAX_SPREAD_POINTS", 0.0),
             free_margin_buffer=_env_float("FREE_MARGIN_BUFFER", 0.50),
             breaker_close_scope=_env("BREAKER_CLOSE_SCOPE", "all").lower(),
@@ -179,6 +236,15 @@ class Settings:
     def validate(self, require_credentials: bool = True) -> None:
         errors: list[str] = []
 
+        frames = self.active_timeframes()
+        if not frames:
+            errors.append("TIMEFRAMES must contain at least one timeframe")
+        for frame in frames:
+            if frame not in VALID_TIMEFRAMES:
+                errors.append(
+                    f"TIMEFRAMES must use {sorted(VALID_TIMEFRAMES)}, "
+                    f"got {frame!r}"
+                )
         if self.timeframe not in VALID_TIMEFRAMES:
             errors.append(
                 f"TIMEFRAME must be one of {sorted(VALID_TIMEFRAMES)}, got {self.timeframe!r}"
@@ -197,9 +263,14 @@ class Settings:
             errors.append("ENTRY_MODE must be 'signal' or 'always'")
         if self.atr_period < 2:
             errors.append("ATR_PERIOD must be at least 2")
-        if self.trend_timeframe and self.trend_timeframe not in VALID_TIMEFRAMES:
+        trend_label = (self.trend_timeframe or "").strip().upper()
+        if (
+            trend_label
+            and trend_label not in VALID_TIMEFRAMES
+            and trend_label not in {"AUTO", "OFF", "NONE"}
+        ):
             errors.append(
-                f"TREND_TIMEFRAME must be blank or one of "
+                f"TREND_TIMEFRAME must be blank, AUTO, OFF or one of "
                 f"{sorted(VALID_TIMEFRAMES)}, got {self.trend_timeframe!r}"
             )
         if self.trend_ema_period < 2:
@@ -276,6 +347,7 @@ class Settings:
         return {
             "symbols": list(self.symbols),
             "timeframe": self.timeframe,
+            "timeframes": list(self.active_timeframes()),
             "rsi_period": self.rsi_period,
             "rsi_oversold": self.rsi_oversold,
             "rsi_overbought": self.rsi_overbought,

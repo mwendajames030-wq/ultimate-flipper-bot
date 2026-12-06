@@ -1,0 +1,39 @@
+# Secrets and local runtime
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.pem
+*.key
+
+# Git and editor noise
+.git
+.gitignore
+.github
+.vscode
+.idea
+.DS_Store
+
+# Python caches
+__pycache__
+*.py[cod]
+*.egg-info
+.venv
+venv
+.pytest_cache
+.mypy_cache
+
+# Local runtime output
+logs
+state
+state.json
+state.sim.json
+*.log
+
+# Documentation and deploy scripts are not needed inside the bot image
+README.md
+deploy
+assets
+tests
+requirements-dev.txt
+requirements-test.txt

@@ -9,7 +9,12 @@ from core.models import Position, SymbolInfo, Tick
 
 
 def make_position(
-    ticket: int, volume: float, price: float, time: int, tp: float = 101.0
+    ticket: int,
+    volume: float,
+    price: float,
+    time: int,
+    tp: float = 101.0,
+    comment: str = "",
 ) -> Position:
     return Position(
         ticket=ticket,
@@ -20,6 +25,7 @@ def make_position(
         price_current=price,
         tp=tp,
         magic=20261205,
+        comment=comment,
         time=time,
     )
 
@@ -63,6 +69,20 @@ class BasketTests(unittest.TestCase):
         self.assertAlmostEqual(basket.avg_entry, 6.0 / 0.07)
         self.assertEqual(basket.last_entry, 80.0)
         self.assertEqual(basket.tp, 101.0)
+
+    def test_basket_timeframe_is_read_from_comment(self):
+        positions = [
+            make_position(1, 0.01, 100.0, 1, comment="M15 B1-L1"),
+            make_position(2, 0.01, 99.0, 2, comment="M15 B1-L2"),
+        ]
+        basket = self.manager.build_baskets(positions)[0]
+        self.assertEqual(basket.timeframe, "M15")
+        self.assertEqual(basket.to_dict()["timeframe"], "M15")
+
+    def test_legacy_comment_has_no_timeframe(self):
+        positions = [make_position(1, 0.01, 100.0, 1, comment="FLIP-B1-L1")]
+        basket = self.manager.build_baskets(positions)[0]
+        self.assertEqual(basket.timeframe, "")
 
     def test_mixed_tps_are_unknown(self):
         positions = [

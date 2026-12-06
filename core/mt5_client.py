@@ -46,7 +46,22 @@ class MT5DataError(MT5Error):
     pass
 
 
-def _load_mt5() -> Any:
+def _load_mt5(settings: Settings | None = None) -> Any:
+    """Load the native Windows package or the Linux RPC bridge."""
+
+    host = settings.mt5_rpc_host if settings else os.environ.get("MT5_RPC_HOST", "")
+    if host:
+        try:
+            from mt5linux import MetaTrader5 as RpcMetaTrader5  # type: ignore
+        except ImportError as exc:
+            raise MT5Error(
+                "mt5linux is not installed. Run: pip install mt5linux"
+            ) from exc
+        port = settings.mt5_rpc_port if settings else int(
+            os.environ.get("MT5_RPC_PORT", "8001")
+        )
+        return RpcMetaTrader5(host=host, port=port)
+
     try:
         import MetaTrader5 as mt5  # type: ignore
     except ImportError as exc:  # pragma: no cover - Windows only
@@ -65,7 +80,7 @@ class MT5Client:
     ):
         self.settings = settings
         self.logger = logger or logging.getLogger("flipper.mt5")
-        self.mt5 = mt5_module or _load_mt5()
+        self.mt5 = mt5_module or _load_mt5(settings)
         self.connected = False
         self.account: Account | None = None
 
@@ -73,15 +88,22 @@ class MT5Client:
     # Connection
     # ------------------------------------------------------------------
     def connect(self, require_trading: bool = True) -> Account:
-        kwargs: dict[str, Any] = {
-            "login": int(self.settings.mt5_login or 0),
-            "password": self.settings.mt5_password,
-            "server": self.settings.mt5_server,
-            "timeout": self.settings.mt5_timeout_ms,
-            "portable": self.settings.mt5_portable,
-        }
-        if self.settings.mt5_path:
-            kwargs["path"] = self.settings.mt5_path
+        if self.settings.mt5_rpc_host:
+            kwargs: dict[str, Any] = {
+                "login": int(self.settings.mt5_login or 0),
+                "password": self.settings.mt5_password,
+                "server": self.settings.mt5_server,
+            }
+        else:
+            kwargs = {
+                "login": int(self.settings.mt5_login or 0),
+                "password": self.settings.mt5_password,
+                "server": self.settings.mt5_server,
+                "timeout": self.settings.mt5_timeout_ms,
+                "portable": self.settings.mt5_portable,
+            }
+            if self.settings.mt5_path:
+                kwargs["path"] = self.settings.mt5_path
 
         last_error: Any = None
         attempts = max(1, self.settings.mt5_connect_retries)
@@ -89,8 +111,9 @@ class MT5Client:
             try:
                 initialized = self.mt5.initialize(**kwargs)
             except TypeError:
-                # Older package builds do not accept ``portable``.
-                kwargs.pop("portable", None)
+                # Older builds do not accept every keyword.
+                for key in ("portable", "timeout", "path"):
+                    kwargs.pop(key, None)
                 initialized = self.mt5.initialize(**kwargs)
             except Exception as exc:  # pragma: no cover - terminal specific
                 last_error = exc

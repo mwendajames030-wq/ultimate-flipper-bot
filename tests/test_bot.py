@@ -5,6 +5,7 @@ import logging
 import os
 import tempfile
 import unittest
+from types import SimpleNamespace
 
 from config import Settings
 from core.risk_manager import utc_date
@@ -28,6 +29,8 @@ def make_settings(path: str, dry_run: bool = False) -> Settings:
         basket_tp_spread_mult=1.5,
         tp_update_tolerance_points=20.0,
         max_total_volume=0.5,
+        max_global_volume=0.5,
+        max_baskets_per_symbol=1,
         max_daily_drawdown=30.0,
         magic=20_261_205,
         dry_run=dry_run,
@@ -53,6 +56,18 @@ class BotSimulationTests(unittest.TestCase):
 
     def tearDown(self):
         self.tempdir.cleanup()
+
+    def test_select_signal_prefers_higher_timeframe(self):
+        low = SimpleNamespace(direction="BUY", timeframe="M1", rsi=10.0)
+        high = SimpleNamespace(direction="SELL", timeframe="H1", rsi=90.0)
+        chosen = FlipperBot._select_signal({"M1": low, "H1": high})
+        self.assertIs(chosen, high)
+
+    def test_select_signal_ignores_neutral(self):
+        neutral = SimpleNamespace(
+            direction=None, timeframe="M15", rsi=50.0
+        )
+        self.assertIsNone(FlipperBot._select_signal({"M15": neutral}))
 
     def test_full_basket_cycle(self):
         settings = make_settings(self.state_path)

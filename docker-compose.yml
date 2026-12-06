@@ -1,0 +1,93 @@
+name: ultimate-flipper
+
+# MT5 runs inside the gmag11 VNC container under Wine. The bot talks to it
+# through mt5linux/RPyC on port 8001 over the private compose network. Port
+# 8001 is deliberately never published to the host, because the RPyC bridge
+# has no authentication. Only the VNC UI is published, and only on loopback so
+# it can be reached through an SSH tunnel from Termux.
+
+services:
+  mt5:
+    image: gmag11/metatrader5_vnc:latest
+    container_name: flipper-mt5
+    restart: unless-stopped
+    shm_size: "1gb"
+    environment:
+      CUSTOM_USER: ${MT5_VNC_USER:-kanha}
+      PASSWORD: ${MT5_VNC_PASSWORD:?set MT5_VNC_PASSWORD in .env}
+    volumes:
+      - mt5_config:/config
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks:
+      - flipper
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ultimate-flipper-bot:local
+    container_name: flipper-bot
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    environment:
+      MT5_RPC_HOST: mt5
+      MT5_RPC_PORT: "8001"
+      STATE_FILE: /app/state/state.json
+      LOG_FILE: /app/logs/flipper.log
+      LOOP_INTERVAL: ${LOOP_INTERVAL:-30}
+    volumes:
+      - ./state:/app/state
+      - ./logs:/app/logs
+    depends_on:
+      - mt5
+    networks:
+      - flipper
+    command: ["python", "main.py", "--max-seconds", "0"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  sync:
+    image: ultimate-flipper-bot:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: flipper-sync
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    environment:
+      STATE_FILE: /app/state/state.json
+      GITHUB_REPOSITORY: ${GITHUB_REPOSITORY:-mwendajames030-wq/ultimate-flipper-bot}
+      GITHUB_REF_NAME: ${GITHUB_REF_NAME:-main}
+      STATE_SYNC_INTERVAL: ${STATE_SYNC_INTERVAL:-300}
+    volumes:
+      - ./state:/app/state
+    depends_on:
+      - bot
+    networks:
+      - flipper
+    command: ["python", "scripts/state_sync.py"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  flipper:
+    driver: bridge
+
+volumes:
+  mt5_config:

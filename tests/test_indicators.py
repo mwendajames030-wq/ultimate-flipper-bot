@@ -164,6 +164,29 @@ class IndicatorTests(unittest.TestCase):
         self.assertIsNone(signal.direction)
         self.assertEqual(signal.reason, "not enough candles")
 
+    def test_auto_trend_mapping_walks_one_step_higher(self):
+        settings = Settings(trend_timeframe="AUTO")
+        self.assertEqual(settings.trend_timeframe_for("M1"), "M15")
+        self.assertEqual(settings.trend_timeframe_for("M5"), "M30")
+        self.assertEqual(settings.trend_timeframe_for("M15"), "H1")
+        self.assertEqual(settings.trend_timeframe_for("M30"), "H4")
+        self.assertEqual(settings.trend_timeframe_for("H4"), "D1")
+        self.assertEqual(settings.trend_timeframe_for("W1"), "")
+
+    def test_active_timeframes_deduplicate_and_keep_order(self):
+        settings = Settings(timeframes=("m1", "M5", "M1", "H1"))
+        self.assertEqual(settings.active_timeframes(), ("M1", "M5", "H1"))
+
+    def test_signal_reports_its_timeframe(self):
+        settings = Settings(rsi_period=7, atr_period=14)
+        strategy = FlipperStrategy(settings)
+        signal = strategy.evaluate(
+            candles_from_closes([200.0 - i for i in range(40)]),
+            timeframe="M5",
+        )
+        self.assertEqual(signal.timeframe, "M5")
+        self.assertEqual(signal.to_dict()["timeframe"], "M5")
+
 
 if __name__ == "__main__":
     unittest.main()
