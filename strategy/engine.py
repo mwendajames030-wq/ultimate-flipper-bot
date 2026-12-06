@@ -44,6 +44,7 @@ class FlipperStrategy:
         trend_candles: Sequence[Candle] | None = None,
         timeframe: str | None = None,
         trend_timeframe: str | None = None,
+        symbol: str | None = None,
     ) -> Signal:
         label = (timeframe or self.settings.timeframe).upper()
         trend_label = (
@@ -51,13 +52,16 @@ class FlipperStrategy:
             if trend_timeframe is None
             else (trend_timeframe or "").strip().upper()
         )
+        period, oversold, overbought = self.settings.rsi_params_for(
+            label, symbol or ""
+        )
         # MT5 returns the still-forming bar as the last element.  Trading the
         # previous closed bar keeps the signal stable across the fast scan loop.
         series = candles
         if self.settings.use_closed_candles and len(candles) > 1:
             series = candles[:-1]
 
-        if len(series) <= self.settings.rsi_period:
+        if len(series) <= period:
             return Signal(
                 direction=None,
                 rsi=None,
@@ -70,7 +74,7 @@ class FlipperStrategy:
             )
 
         closes = [c.close for c in series]
-        rsi = last_valid(rsi_series(closes, self.settings.rsi_period))
+        rsi = last_valid(rsi_series(closes, period))
         atr = last_valid(atr_series(series, self.settings.atr_period))
         price = closes[-1]
 
@@ -90,52 +94,42 @@ class FlipperStrategy:
             direction = "BUY" if rsi <= 50.0 else "SELL"
             reason = f"always-in mode: RSI {rsi:.2f} -> {direction}"
         elif self.settings.confirm_reversal:
-            previous = last_valid(
-                rsi_series(closes[:-1], self.settings.rsi_period)
-            )
+            previous = last_valid(rsi_series(closes[:-1], period))
             if (
                 previous is not None
-                and previous <= self.settings.rsi_oversold
-                and rsi > self.settings.rsi_oversold
+                and previous <= oversold
+                and rsi > oversold
             ):
                 direction = "BUY"
-                reason = (
-                    f"RSI {rsi:.2f} crossed back above "
-                    f"{self.settings.rsi_oversold:.0f}"
-                )
+                reason = f"RSI {rsi:.2f} crossed back above {oversold:.0f}"
             elif (
                 previous is not None
-                and previous >= self.settings.rsi_overbought
-                and rsi < self.settings.rsi_overbought
+                and previous >= overbought
+                and rsi < overbought
             ):
                 direction = "SELL"
-                reason = (
-                    f"RSI {rsi:.2f} crossed back below "
-                    f"{self.settings.rsi_overbought:.0f}"
-                )
-            elif rsi < self.settings.rsi_oversold:
+                reason = f"RSI {rsi:.2f} crossed back below {overbought:.0f}"
+            elif rsi < oversold:
                 direction = None
                 reason = (
-                    f"RSI {rsi:.2f} below "
-                    f"{self.settings.rsi_oversold:.0f}; waiting for a "
+                    f"RSI {rsi:.2f} below {oversold:.0f}; waiting for a "
                     "cross back above"
                 )
-            elif rsi > self.settings.rsi_overbought:
+            elif rsi > overbought:
                 direction = None
                 reason = (
-                    f"RSI {rsi:.2f} above "
-                    f"{self.settings.rsi_overbought:.0f}; waiting for a "
+                    f"RSI {rsi:.2f} above {overbought:.0f}; waiting for a "
                     "cross back below"
                 )
             else:
                 direction = None
                 reason = f"RSI {rsi:.2f} inside neutral band"
-        elif rsi < self.settings.rsi_oversold:
+        elif rsi < oversold:
             direction = "BUY"
-            reason = f"RSI {rsi:.2f} below {self.settings.rsi_oversold:.0f}"
-        elif rsi > self.settings.rsi_overbought:
+            reason = f"RSI {rsi:.2f} below {oversold:.0f}"
+        elif rsi > overbought:
             direction = "SELL"
-            reason = f"RSI {rsi:.2f} above {self.settings.rsi_overbought:.0f}"
+            reason = f"RSI {rsi:.2f} above {overbought:.0f}"
         else:
             direction = None
             reason = f"RSI {rsi:.2f} inside neutral band"

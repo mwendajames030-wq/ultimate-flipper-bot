@@ -960,6 +960,7 @@ st.sidebar.caption(
     f"Timeframes: {', '.join(config.get('timeframes') or [config.get('timeframe', 'M15')])}  \n"
     f"Chart: {config.get('timeframe', 'M15')}  \n"
     f"Entry mode: {config.get('entry_mode', 'signal')}  \n"
+    f"RSI preset: {'per-timeframe' if config.get('rsi_profile') else 'global'}  \n"
     f"Reversal confirm: {config.get('confirm_reversal', False)}  \n"
     f"Trend filter: {config.get('trend_timeframe') or 'off'}  \n"
     f"Base lot: {config.get('base_lot', '-')}  \n"
@@ -987,7 +988,7 @@ st.markdown(
             <div class="eyebrow">AI trading operations / MT5 automation</div>
             <h1>{esc(company_name)}</h1>
             <p>
-              {esc(tagline)}. M15 RSI(7) entries, ATR-spaced grid adds, adaptive
+              {esc(tagline)}. Multi-timeframe RSI entries, ATR-spaced grid adds, adaptive
               independent baskets, each with its own take profit, and a daily
               drawdown circuit breaker.
             </p>
@@ -1287,6 +1288,37 @@ else:
         st.error(f"{selected}: {payload['error']}")
 
     chart_tf = payload.get("chart_timeframe") or config.get("timeframe", "M15")
+
+    # Mirror the bot's RSI resolution so the chart grid matches the signal.
+    chart_rsi_period = int(config.get("rsi_period") or 7)
+    chart_oversold = float(config.get("rsi_oversold") or 30)
+    chart_overbought = float(config.get("rsi_overbought") or 70)
+    for entry in str(config.get("rsi_profile") or "").split(","):
+        parts = [part.strip() for part in entry.split(":")]
+        if len(parts) == 4 and parts[0].upper() == str(chart_tf).upper():
+            try:
+                chart_rsi_period = int(parts[1])
+                chart_oversold = float(parts[2])
+                chart_overbought = float(parts[3])
+            except ValueError:
+                pass
+            break
+    for entry in str(config.get("rsi_symbol_levels") or "").split(","):
+        parts = [part.strip() for part in entry.split(":")]
+        if not parts or parts[0].upper() != str(selected).upper():
+            continue
+        try:
+            if len(parts) == 3:
+                chart_oversold = float(parts[1])
+                chart_overbought = float(parts[2])
+            elif len(parts) == 4:
+                chart_rsi_period = int(parts[1])
+                chart_oversold = float(parts[2])
+                chart_overbought = float(parts[3])
+        except ValueError:
+            pass
+        break
+
     timeframe_payload = payload.get("timeframes") or {}
     if timeframe_payload:
         st.markdown(
@@ -1325,7 +1357,7 @@ else:
             if candle.get("time")
         ]
         closes = [float(candle.get("close") or 0) for candle in chart]
-        rsi_values = rsi_series(closes, int(config.get("rsi_period") or 7))
+        rsi_values = rsi_series(closes, chart_rsi_period)
 
         fig = make_subplots(
             rows=2,
@@ -1391,7 +1423,7 @@ else:
             col=1,
         )
         fig.add_hline(
-            y=float(config.get("rsi_oversold") or 30),
+            y=chart_oversold,
             line_dash="dot",
             line_color=RED,
             line_width=1,
@@ -1399,7 +1431,7 @@ else:
             col=1,
         )
         fig.add_hline(
-            y=float(config.get("rsi_overbought") or 70),
+            y=chart_overbought,
             line_dash="dot",
             line_color=ACCENT,
             line_width=1,

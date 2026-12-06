@@ -93,6 +93,8 @@ jobs:
       TIMEFRAMES: ${{ vars.TIMEFRAMES || 'M1,M5,M15,M30,H1,H4' }}
       HISTORY_CANDLES: ${{ vars.HISTORY_CANDLES || '400' }}
       RSI_PERIOD: ${{ vars.RSI_PERIOD || '7' }}
+      RSI_PROFILE: ${{ vars.RSI_PROFILE || 'M1:7:20:80,M5:9:25:75,M15:9:30:70,M30:14:30:70,H1:14:30:70,H4:14:30:70' }}
+      RSI_SYMBOL_LEVELS: ${{ vars.RSI_SYMBOL_LEVELS || '' }}
       ATR_PERIOD: ${{ vars.ATR_PERIOD || '14' }}
       CONFIRM_REVERSAL: ${{ vars.CONFIRM_REVERSAL || 'false' }}
       TREND_TIMEFRAME: ${{ vars.TREND_TIMEFRAME || 'auto' }}

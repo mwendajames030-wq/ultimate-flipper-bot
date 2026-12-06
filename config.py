@@ -52,6 +52,132 @@ def _env_timeframes(name: str, default: str) -> tuple[str, ...]:
     return frames or (default.upper(),)
 
 
+# Evidence-based starting points: faster RSI where the chart moves fast, the
+# classic 14 on the higher frames.  Every value can be overridden from the
+# workflow environment without touching this file.
+DEFAULT_RSI_PROFILE = (
+    "M1:7:20:80,"
+    "M5:9:25:75,"
+    "M15:9:30:70,"
+    "M30:14:30:70,"
+    "H1:14:30:70,"
+    "H4:14:30:70"
+)
+
+
+def _parse_rsi_profile(raw: str) -> dict[str, tuple[int, float, float]]:
+    """Parse ``TF:PERIOD:OVERSOLD:OVERBOUGHT`` entries into a lookup."""
+
+    profile: dict[str, tuple[int, float, float]] = {}
+    cleaned = (raw or "").strip()
+    if not cleaned:
+        return profile
+    for chunk in cleaned.split(","):
+        token = chunk.strip()
+        if not token:
+            continue
+        parts = [part.strip() for part in token.split(":")]
+        if len(parts) != 4:
+            raise ValueError(
+                "RSI_PROFILE entries must look like "
+                f"TF:PERIOD:OVERSOLD:OVERBOUGHT, got {token!r}"
+            )
+        frame, period_raw, oversold_raw, overbought_raw = parts
+        frame = frame.upper()
+        if frame not in VALID_TIMEFRAMES:
+            raise ValueError(
+                f"RSI_PROFILE timeframe {frame!r} is not one of "
+                f"{sorted(VALID_TIMEFRAMES)}"
+            )
+        try:
+            period = int(period_raw)
+            oversold = float(oversold_raw)
+            overbought = float(overbought_raw)
+        except ValueError as exc:
+            raise ValueError(
+                f"RSI_PROFILE entry {token!r} has a non-numeric value"
+            ) from exc
+        if period < 2:
+            raise ValueError(
+                f"RSI_PROFILE period for {frame} must be at least 2"
+            )
+        if not 0 < oversold < 50:
+            raise ValueError(
+                f"RSI_PROFILE oversold for {frame} must be between 0 and 50"
+            )
+        if not 50 < overbought < 100:
+            raise ValueError(
+                f"RSI_PROFILE overbought for {frame} must be between 50 and 100"
+            )
+        if oversold >= overbought:
+            raise ValueError(
+                f"RSI_PROFILE for {frame} needs oversold below overbought"
+            )
+        profile[frame] = (period, oversold, overbought)
+    return profile
+
+
+def _parse_rsi_symbol_levels(
+    raw: str,
+) -> dict[str, tuple[int | None, float, float]]:
+    """Parse ``SYMBOL:OVERSOLD:OVERBOUGHT`` or ``SYMBOL:PERIOD:OVERSOLD:OVERBOUGHT``."""
+
+    levels: dict[str, tuple[int | None, float, float]] = {}
+    cleaned = (raw or "").strip()
+    if not cleaned:
+        return levels
+    for chunk in cleaned.split(","):
+        token = chunk.strip()
+        if not token:
+            continue
+        parts = [part.strip() for part in token.split(":")]
+        if len(parts) == 3:
+            symbol, oversold_raw, overbought_raw = parts
+            period: int | None = None
+        elif len(parts) == 4:
+            symbol, period_raw, oversold_raw, overbought_raw = parts
+            try:
+                period = int(period_raw)
+            except ValueError as exc:
+                raise ValueError(
+                    f"RSI_SYMBOL_LEVELS period in {token!r} must be an integer"
+                ) from exc
+            if period < 2:
+                raise ValueError(
+                    f"RSI_SYMBOL_LEVELS period for {symbol.upper()} must be at least 2"
+                )
+        else:
+            raise ValueError(
+                "RSI_SYMBOL_LEVELS entries must look like "
+                "SYMBOL:OVERSOLD:OVERBOUGHT or SYMBOL:PERIOD:OVERSOLD:OVERBOUGHT, "
+                f"got {token!r}"
+            )
+        symbol = symbol.upper()
+        if not symbol:
+            raise ValueError("RSI_SYMBOL_LEVELS requires a non-empty symbol name")
+        try:
+            oversold = float(oversold_raw)
+            overbought = float(overbought_raw)
+        except ValueError as exc:
+            raise ValueError(
+                f"RSI_SYMBOL_LEVELS entry {token!r} has a non-numeric level"
+            ) from exc
+        if not 0 < oversold < 50:
+            raise ValueError(
+                f"RSI_SYMBOL_LEVELS oversold for {symbol} must be between 0 and 50"
+            )
+        if not 50 < overbought < 100:
+            raise ValueError(
+                f"RSI_SYMBOL_LEVELS overbought for {symbol} must be between 50 and 100"
+            )
+        if oversold >= overbought:
+            raise ValueError(
+                f"RSI_SYMBOL_LEVELS for {symbol} needs oversold below overbought"
+            )
+        levels[symbol] = (period, oversold, overbought)
+    return levels
+
+
 @dataclass(frozen=True)
 class Settings:
     """Immutable bot settings.
@@ -81,6 +207,10 @@ class Settings:
     rsi_period: int = 7
     rsi_oversold: float = 30.0
     rsi_overbought: float = 70.0
+    # Optional per-timeframe and per-symbol RSI overrides.  Blank means the
+    # global RSI_PERIOD/RSI_OVERSOLD/RSI_OVERBOUGHT values above apply.
+    rsi_profile: str = ""
+    rsi_symbol_levels: str = ""
     entry_mode: str = "signal"
     atr_period: int = 14
     use_closed_candles: bool = True
@@ -165,6 +295,48 @@ class Settings:
             "W1": "",
         }.get((timeframe or "").strip().upper(), "")
 
+    def rsi_profile_map(self) -> dict[str, tuple[int, float, float]]:
+        """Return the parsed per-timeframe RSI presets."""
+
+        return _parse_rsi_profile(self.rsi_profile)
+
+    def rsi_symbol_level_map(
+        self,
+    ) -> dict[str, tuple[int | None, float, float]]:
+        """Return the parsed per-symbol RSI overrides."""
+
+        return _parse_rsi_symbol_levels(self.rsi_symbol_levels)
+
+    def rsi_params_for(
+        self, timeframe: str, symbol: str = ""
+    ) -> tuple[int, float, float]:
+        """Resolve ``(period, oversold, overbought)`` for one scan.
+
+        Resolution order: global defaults, per-timeframe profile, then the
+        symbol override.  A symbol entry may also pin its own period.
+        """
+
+        label = (timeframe or self.timeframe).strip().upper()
+        period = self.rsi_period
+        oversold = self.rsi_oversold
+        overbought = self.rsi_overbought
+
+        preset = self.rsi_profile_map().get(label)
+        if preset is not None:
+            period, oversold, overbought = preset
+
+        override = self.rsi_symbol_level_map().get(
+            (symbol or "").strip().upper()
+        )
+        if override is not None:
+            override_period, override_oversold, override_overbought = override
+            if override_period is not None:
+                period = override_period
+            oversold = override_oversold
+            overbought = override_overbought
+
+        return period, oversold, overbought
+
     @classmethod
     def from_env(cls) -> "Settings":
         login_raw = _env("MT5_LOGIN")
@@ -190,6 +362,8 @@ class Settings:
             rsi_period=_env_int("RSI_PERIOD", 7),
             rsi_oversold=_env_float("RSI_OVERSOLD", 30.0),
             rsi_overbought=_env_float("RSI_OVERBOUGHT", 70.0),
+            rsi_profile=_env("RSI_PROFILE", DEFAULT_RSI_PROFILE),
+            rsi_symbol_levels=_env("RSI_SYMBOL_LEVELS", ""),
             entry_mode=_env("ENTRY_MODE", "signal").lower(),
             atr_period=_env_int("ATR_PERIOD", 14),
             use_closed_candles=_env_bool("SIGNAL_ON_CLOSED_CANDLES", True),
@@ -259,6 +433,11 @@ class Settings:
             errors.append("RSI_OVERSOLD must be between 0 and 50")
         if not 50 < self.rsi_overbought < 100:
             errors.append("RSI_OVERBOUGHT must be between 50 and 100")
+        for parser in (self.rsi_profile_map, self.rsi_symbol_level_map):
+            try:
+                parser()
+            except ValueError as exc:
+                errors.append(str(exc))
         if self.entry_mode not in {"signal", "always"}:
             errors.append("ENTRY_MODE must be 'signal' or 'always'")
         if self.atr_period < 2:
@@ -351,6 +530,8 @@ class Settings:
             "rsi_period": self.rsi_period,
             "rsi_oversold": self.rsi_oversold,
             "rsi_overbought": self.rsi_overbought,
+            "rsi_profile": self.rsi_profile,
+            "rsi_symbol_levels": self.rsi_symbol_levels,
             "entry_mode": self.entry_mode,
             "atr_period": self.atr_period,
             "use_closed_candles": self.use_closed_candles,

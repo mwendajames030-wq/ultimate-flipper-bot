@@ -187,6 +187,36 @@ class IndicatorTests(unittest.TestCase):
         self.assertEqual(signal.timeframe, "M5")
         self.assertEqual(signal.to_dict()["timeframe"], "M5")
 
+    def test_profile_thresholds_apply_to_timeframe(self):
+        settings = Settings(
+            rsi_period=14,
+            atr_period=14,
+            rsi_profile="M5:9:20:80",
+        )
+        strategy = FlipperStrategy(settings)
+        signal = strategy.evaluate(
+            candles_from_closes([200.0 - i for i in range(40)]),
+            timeframe="M5",
+        )
+        self.assertEqual(signal.direction, "BUY")
+        self.assertIn("below 20", signal.reason)
+
+    def test_symbol_override_wins_over_profile(self):
+        settings = Settings(
+            rsi_period=14,
+            atr_period=14,
+            rsi_profile="M5:9:20:80",
+            rsi_symbol_levels="BITCOIN:25:75",
+        )
+        strategy = FlipperStrategy(settings)
+        signal = strategy.evaluate(
+            candles_from_closes([200.0 - i for i in range(40)]),
+            timeframe="M5",
+            symbol="BITCOIN",
+        )
+        self.assertEqual(signal.direction, "BUY")
+        self.assertIn("below 25", signal.reason)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -873,6 +873,7 @@ class FlipperBot:
                 trend_candles,
                 timeframe=frame,
                 trend_timeframe=trend_frame,
+                symbol=symbol,
             )
             candles_by_tf[frame] = candles
 

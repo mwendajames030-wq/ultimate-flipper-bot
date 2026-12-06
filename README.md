@@ -3,7 +3,7 @@
 Native MetaTrader 5 bot with a Martingale basket engine, a GitHub Actions
 execution path, and a password-protected Streamlit control room.
 
-- **Entry:** M15 RSI(7). 30/70 signal mode by default; optional always-in mode.
+- **Entry:** multi-timeframe RSI with per-timeframe presets. 30/70 signal mode by default; optional always-in mode.
 - **Basket:** independent baskets, each with its own magic number and TP. The
   engine sizes the burst from equity, free margin, drawdown room, ATR and
   signal strength. Hard ceiling `MAX_BASKETS_PER_SYMBOL`, default 100.
@@ -95,7 +95,8 @@ ultimate-flipper-bot/
 
 - Timeframes: every entry in `TIMEFRAMES`
   (`M1,M5,M15,M30,H1,H4` by default)
-- RSI period: `7` (the VPS preset uses `14`)
+- RSI period: per timeframe via `RSI_PROFILE` (M1 7, M5 9, M15 9, M30/H1/H4
+  14 by default), with `RSI_PERIOD` as the global fallback
 - `ENTRY_MODE=signal`: RSI < `RSI_OVERSOLD` -> **BUY**, RSI >
   `RSI_OVERBOUGHT` -> **SELL**, otherwise hold
 - `ENTRY_MODE=always`: RSI <= 50 -> **BUY**, RSI > 50 -> **SELL**
@@ -225,9 +226,15 @@ Use this multi-timeframe preset:
 TIMEFRAME=M15
 TIMEFRAMES=M1,M5,M15,M30,H1,H4
 HISTORY_CANDLES=400
-RSI_PERIOD=14
-RSI_OVERSOLD=20
-RSI_OVERBOUGHT=80
+# Per-timeframe preset: TF:PERIOD:OVERSOLD:OVERBOUGHT
+RSI_PROFILE=M1:7:20:80,M5:9:25:75,M15:9:30:70,M30:14:30:70,H1:14:30:70,H4:14:30:70
+# Optional per-symbol override: SYMBOL:OVERSOLD:OVERBOUGHT
+# (or SYMBOL:PERIOD:OVERSOLD:OVERBOUGHT to pin the period too)
+RSI_SYMBOL_LEVELS=
+# Global fallback for any timeframe not listed above.
+RSI_PERIOD=9
+RSI_OVERSOLD=30
+RSI_OVERBOUGHT=70
 ATR_PERIOD=14
 CONFIRM_REVERSAL=true
 TREND_TIMEFRAME=auto
@@ -259,6 +266,12 @@ With `TIMEFRAMES`, every listed timeframe is scanned each loop. When more than
 one timeframe has a valid signal, the highest timeframe wins; ties inside one
 timeframe go to the more stretched RSI. `TREND_TIMEFRAME=auto` walks one step
 higher for confirmation: M1→M15, M5→M30, M15→H1, M30→H4, H1→D1, H4→D1.
+
+`RSI_PROFILE` lets each timeframe keep its own period and bands. Resolution
+order is: the timeframe preset, then a matching `RSI_SYMBOL_LEVELS` entry, then
+the global `RSI_PERIOD` / `RSI_OVERSOLD` / `RSI_OVERBOUGHT` fallback. A symbol
+entry can pin its period too, for example `BITCOIN:14:25:75`. Leave
+`RSI_PROFILE` blank to use one global setting everywhere.
 
 ### Basket take profit
 
@@ -399,7 +412,9 @@ workflow.
 | `BASE_LOT` | `0.01` | first level |
 | `MARTINGALE_MULT` | `1.6` | grid multiplier |
 | `HISTORY_CANDLES` | `400` | candles loaded per timeframe |
-| `RSI_PERIOD` | `7` | RSI lookback |
+| `RSI_PERIOD` | `7` | global RSI lookback; used when no profile entry matches |
+| `RSI_PROFILE` | per-timeframe preset | `TF:PERIOD:OVERSOLD:OVERBOUGHT` entries, comma-separated |
+| `RSI_SYMBOL_LEVELS` | blank | `SYMBOL:OVERSOLD:OVERBOUGHT` or `SYMBOL:PERIOD:OVERSOLD:OVERBOUGHT` |
 | `ATR_PERIOD` | `14` | ATR lookback |
 | `CONFIRM_REVERSAL` | `false` | require RSI to cross back before entry |
 | `TREND_TIMEFRAME` | `auto` | higher timeframe for the EMA filter; `auto`, blank/off, or one timeframe |
@@ -617,7 +632,7 @@ does not need MT5 installed.
 - Equity, balance, floating P/L, daily drawdown, basket count, open volume
 - Equity curve from `state.json` history
 - Candlestick chart with weighted average entry and basket TP
-- RSI(7) subplot with 30/70 bands
+- RSI subplot with the timeframe's own period and bands
 - Active baskets and every position
 - Recent actions (opens, TP updates, grid skips, breaker, errors)
 - Workflow run history with links

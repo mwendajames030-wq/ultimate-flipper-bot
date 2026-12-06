@@ -37,6 +37,47 @@ class ConfigTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             settings.validate(require_credentials=False)
 
+    def test_rsi_profile_resolves_per_timeframe(self):
+        settings = Settings(rsi_profile="M1:5:15:85,M15:9:30:70")
+        self.assertEqual(settings.rsi_params_for("m1"), (5, 15.0, 85.0))
+        self.assertEqual(settings.rsi_params_for("M15"), (9, 30.0, 70.0))
+        self.assertEqual(settings.rsi_params_for("H1"), (7, 30.0, 70.0))
+
+    def test_rsi_symbol_levels_override_timeframe(self):
+        settings = Settings(
+            rsi_profile="M15:9:30:70",
+            rsi_symbol_levels="BITCOIN:25:75",
+        )
+        self.assertEqual(
+            settings.rsi_params_for("M15", "BITCOIN"), (9, 25.0, 75.0)
+        )
+        self.assertEqual(
+            settings.rsi_params_for("M15", "XAUUSD"), (9, 30.0, 70.0)
+        )
+
+    def test_rsi_symbol_levels_can_pin_period(self):
+        settings = Settings(rsi_symbol_levels="bitcoin:14:25:75")
+        self.assertEqual(
+            settings.rsi_params_for("M1", "BITCOIN"), (14, 25.0, 75.0)
+        )
+
+    def test_invalid_rsi_profile_is_rejected(self):
+        for raw in ("M1:5:80:20", "M1:5:20", "M7:5:20:80"):
+            settings = Settings(rsi_profile=raw)
+            with self.assertRaises(ValueError):
+                settings.validate(require_credentials=False)
+
+    def test_from_env_ships_a_default_profile(self):
+        env = {
+            "MT5_LOGIN": "123",
+            "MT5_PASSWORD": "secret",
+            "MT5_SERVER": "FxPro-MT5 Demo",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            settings = Settings.from_env()
+        self.assertEqual(settings.rsi_params_for("H1"), (14, 30.0, 70.0))
+        self.assertEqual(settings.rsi_params_for("M1"), (7, 20.0, 80.0))
+
 
 if __name__ == "__main__":
     unittest.main()
