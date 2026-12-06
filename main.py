@@ -1169,7 +1169,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             ]
             account = client.get_account()
             state = store.load()
-            equity = float(account.equity)
+            # Realised balance, not equity: floating P/L disappears the moment
+            # the positions close and would otherwise fake a drawdown.
+            equity = float(account.balance)
             state["daily"] = {
                 "date": datetime.now(timezone.utc).date().isoformat(),
                 "start_equity": equity,
